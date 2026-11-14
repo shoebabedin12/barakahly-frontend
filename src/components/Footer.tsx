@@ -7,6 +7,7 @@ import { AppQrCode } from "./AppQrCode";
 import { getCheckoutOptions } from "@/lib/queries";
 import { ApiError } from "@/lib/api";
 import { subscribeNewsletter } from "@/lib/site";
+import { whatsappUrl } from "@/lib/whatsapp";
 import type { Category, Settings } from "@/lib/types";
 import { IconEnvelope, IconMapPin, IconPhone } from "./icons";
 
@@ -93,8 +94,6 @@ export function Footer({ settings, categories }: { settings: Settings | null; ca
       setSubmitting(false);
     }
   }
-
-  const topLevelCategories = categories.slice(0, 7);
 
   return (
     <footer className="brand-band mt-24 bg-primary text-background">
@@ -195,7 +194,7 @@ export function Footer({ settings, categories }: { settings: Settings | null; ca
                 </a>
               )}
               {settings?.whatsapp && (
-                <a href={`https://wa.me/${settings.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noopener" title="WhatsApp" className="flex h-9 w-9 items-center justify-center rounded-full bg-background/10 text-background/80 transition hover:-translate-y-0.5 hover:bg-secondary hover:text-dark">
+                <a href={whatsappUrl(settings.whatsapp)} target="_blank" rel="noopener" title="WhatsApp" className="flex h-9 w-9 items-center justify-center rounded-full bg-background/10 text-background/80 transition hover:-translate-y-0.5 hover:bg-secondary hover:text-dark">
                   <WhatsappIcon />
                 </a>
               )}
@@ -207,6 +206,7 @@ export function Footer({ settings, categories }: { settings: Settings | null; ca
           title="Information"
           links={[
             { label: "Home", href: "/" },
+            { label: "About Us", href: "/about" },
             { label: "Contact Us", href: "/contact" },
             { label: "Privacy Policy", href: "/privacy-policy" },
             { label: "Terms & Conditions", href: "/terms-and-conditions" },
@@ -215,7 +215,7 @@ export function Footer({ settings, categories }: { settings: Settings | null; ca
 
         <FooterColumn
           title="Shop By"
-          links={topLevelCategories.map((category) => ({
+          links={categories.map((category) => ({
             label: category.name,
             href: `/products?category=${category.slug}`,
           }))}
@@ -224,6 +224,7 @@ export function Footer({ settings, categories }: { settings: Settings | null; ca
         <FooterColumn
           title="Support"
           links={[
+            { label: "Track Order", href: "/track-order" },
             { label: "Contact Us", href: "/contact" },
             { label: "My Account", href: "/account" },
             { label: "My Orders", href: "/account/orders" },

@@ -57,7 +57,8 @@ export interface ProductDetail {
   in_stock: boolean;
   average_rating: number;
   reviews_count: number;
-  category: { id: number; name: string } | null;
+  /** `slug` arrives from barakahly-api; older responses omit it. */
+  category: { id: number; name: string; slug?: string } | null;
   brand: { id: number; name: string } | null;
   images: string[];
   colors: ProductColor[];

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { getSettings } from "@/lib/queries";
 import { sendContactMessage } from "@/lib/site";
+import { whatsappUrl } from "@/lib/whatsapp";
 import type { Settings } from "@/lib/types";
 import { IconChatBubble, IconEnvelope, IconMapPin, IconPhone } from "@/components/icons";
 import { FloatingInput, FloatingTextarea } from "@/components/FloatingField";
@@ -131,7 +132,7 @@ export default function ContactPage() {
 
               {settings?.whatsapp && (
                 <a
-                  href={`https://wa.me/${settings.whatsapp.replace(/\D/g, "")}`}
+                  href={whatsappUrl(settings.whatsapp)}
                   target="_blank"
                   rel="noopener"
                   className="flex items-center gap-2 rounded-full bg-success/10 px-4 py-2.5 text-sm font-medium text-success transition hover:bg-success/20"

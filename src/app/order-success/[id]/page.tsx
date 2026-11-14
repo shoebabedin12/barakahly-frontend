@@ -116,6 +116,13 @@ function OrderSuccessContent() {
       >
         Continue Shopping
       </Link>
+      <p className="mt-4 text-sm text-dark/60">
+        Save your order number to{" "}
+        <Link href="/track-order" className="font-semibold text-primary underline">
+          track your order
+        </Link>{" "}
+        any time.
+      </p>
     </div>
   );
 }

@@ -456,6 +456,7 @@ export function Header({ settings, categories }: { settings: Settings | null; ca
             <Link href="/" className="rounded-lg px-2 py-2 hover:bg-background">Home</Link>
             <Link href="/cart" className="rounded-lg px-2 py-2 hover:bg-background">Cart</Link>
             <Link href="/contact" className="rounded-lg px-2 py-2 hover:bg-background">Contact</Link>
+            <Link href="/track-order" className="rounded-lg px-2 py-2 hover:bg-background">Track Order</Link>
 
             {categories.length > 0 && (
               <>

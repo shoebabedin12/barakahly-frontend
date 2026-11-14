@@ -26,13 +26,6 @@ export function TopSellingProductCard({ product }: { product: ProductListItem })
       href={`/products/${product.slug}`}
       className="lift group relative flex items-center gap-5 overflow-hidden rounded-2xl border border-black/10 bg-white p-5 hover:shadow-lg dark:border-white/10 dark:bg-white/5"
     >
-      <span className="absolute right-4 top-4 flex items-center gap-1 rounded-full bg-danger px-3 py-1 text-xs font-semibold text-white">
-        <svg viewBox="0 0 24 24" fill="currentColor" className="h-3 w-3">
-          <path d="M12 2c1.5 3 4 4.5 4 8a4 4 0 1 1-8 0c0-.7.15-1.3.4-1.9C9 9.5 8.5 11 8.5 12.2A3.5 3.5 0 0 0 12 15.7a3.5 3.5 0 0 0 3.5-3.5c0-3-2-5-3.5-7.5-.7 1.2-1.7 2-2.6 2.9C8.5 8.5 8 9.5 8 10.5" />
-        </svg>
-        Best Selling
-      </span>
-
       <div className="relative aspect-square h-28 w-28 shrink-0 overflow-hidden rounded-xl bg-black/5 sm:h-36 sm:w-36 dark:bg-white/5">
         {product.image && (
           <Image
@@ -43,6 +36,12 @@ export function TopSellingProductCard({ product }: { product: ProductListItem })
             className="object-cover transition duration-300 group-hover:scale-105"
           />
         )}
+        <span className="absolute left-1.5 top-1.5 z-10 flex items-center gap-1 rounded-full bg-danger px-2 py-0.5 text-[10px] sm:text-xs font-semibold text-white">
+          <svg viewBox="0 0 24 24" fill="currentColor" className="h-3 w-3">
+            <path d="M12 2c1.5 3 4 4.5 4 8a4 4 0 1 1-8 0c0-.7.15-1.3.4-1.9C9 9.5 8.5 11 8.5 12.2A3.5 3.5 0 0 0 12 15.7a3.5 3.5 0 0 0 3.5-3.5c0-3-2-5-3.5-7.5-.7 1.2-1.7 2-2.6 2.9C8.5 8.5 8 9.5 8 10.5" />
+          </svg>
+          Best Selling
+        </span>
       </div>
 
       <div className="min-w-0 flex-1">
