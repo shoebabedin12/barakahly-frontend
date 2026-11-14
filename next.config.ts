@@ -9,8 +9,8 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "*.trycloudflare.com", "*.ngrok-free.app"],
   images: {
     remotePatterns: [
-      { protocol: "http", hostname: "127.0.0.1", port: "8000", pathname: "/storage/**" },
-      { protocol: "http", hostname: "localhost", port: "8000", pathname: "/storage/**" },
+      { protocol: "http", hostname: "127.0.0.1", port: "4000", pathname: "/storage/**" },
+      { protocol: "http", hostname: "localhost", port: "4000", pathname: "/storage/**" },
       { protocol: "https", hostname: "barakahly.com", pathname: "/storage/**" },
       { protocol: "https", hostname: "www.barakahly.com", pathname: "/storage/**" },
     ],
@@ -27,7 +27,7 @@ const nextConfig: NextConfig = {
   rewrites() {
     const apiUrl = process.env.INTERNAL_API_URL ?? "http://127.0.0.1:4000";
     // Uploaded images live on disk; in dev point this at anything serving them.
-    const storageUrl = process.env.STORAGE_URL ?? "http://127.0.0.1:8000";
+    const storageUrl = process.env.STORAGE_URL ?? "http://127.0.0.1:4000";
 
     return [
       { source: "/api/v1/:path*", destination: `${apiUrl}/api/v1/:path*` },
