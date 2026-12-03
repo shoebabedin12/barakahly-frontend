@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useQuickView } from "./QuickViewProvider";
+import { useAuth } from "./AuthProvider";
 import { useCart } from "./CartProvider";
+import { trackAddToCart } from "@/lib/analytics";
 import { addToCart } from "@/lib/cart";
 import { ApiError } from "@/lib/api";
 import { getProduct } from "@/lib/queries";
@@ -15,6 +17,7 @@ import { IconXMark } from "./icons";
 export function QuickViewDrawer() {
   const { openSlug, intent, closeQuickView } = useQuickView();
   const { refreshCart, openCart } = useCart();
+  const { customer } = useAuth();
   const router = useRouter();
 
   const [product, setProduct] = useState<ProductDetail | null>(null);
@@ -97,6 +100,23 @@ export function QuickViewDrawer() {
     setSubmitError(null);
     try {
       await addToCart(product.id, selectedVariant?.id, quantity);
+      trackAddToCart(
+        {
+          id: product.id,
+          name: product.name,
+          price,
+          quantity,
+          category: product.category?.name,
+          brand: product.brand?.name,
+          variant: [
+            product.colors.find((color) => color.id === colorId)?.name,
+            product.sizes.find((size) => size.id === sizeId)?.name,
+          ]
+            .filter(Boolean)
+            .join(" / ") || null,
+        },
+        customer
+      );
       await refreshCart();
       closeQuickView();
       if (intent === "buy") {

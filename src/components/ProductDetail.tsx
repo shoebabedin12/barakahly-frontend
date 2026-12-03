@@ -1,8 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "./AuthProvider";
 import { useCart } from "./CartProvider";
+import { trackAddToCart, trackViewItem } from "@/lib/analytics";
 import { addToCart } from "@/lib/cart";
 import { ApiError } from "@/lib/api";
 import { recordRecentlyViewed } from "@/lib/recentlyViewed";
@@ -11,10 +13,30 @@ import type { ProductDetail as ProductDetailType } from "@/lib/types";
 
 export function ProductDetail({ product }: { product: ProductDetailType }) {
   const { refreshCart, openCart } = useCart();
+  const { customer, loading: authLoading } = useAuth();
 
   useEffect(() => {
     recordRecentlyViewed(product.slug);
   }, [product.slug]);
+
+  // ViewContent / view_item once per product, after auth settles so the
+  // server-side event can carry the logged-in customer's email/phone.
+  const viewTrackedFor = useRef<number | null>(null);
+  useEffect(() => {
+    if (authLoading || viewTrackedFor.current === product.id) return;
+    viewTrackedFor.current = product.id;
+    trackViewItem(
+      {
+        id: product.id,
+        name: product.name,
+        price: product.discount_price ?? product.price,
+        quantity: 1,
+        category: product.category?.name,
+        brand: product.brand?.name,
+      },
+      customer
+    );
+  }, [authLoading, customer, product]);
 
   const [colorId, setColorId] = useState<number | null>(product.colors[0]?.id ?? null);
   const [sizeId, setSizeId] = useState<number | null>(product.sizes[0]?.id ?? null);
@@ -63,6 +85,20 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
 
     try {
       await addToCart(product.id, selectedVariant?.id, quantity);
+      trackAddToCart(
+        {
+          id: product.id,
+          name: product.name,
+          price,
+          quantity,
+          category: product.category?.name,
+          brand: product.brand?.name,
+          variant: [selectedColor?.name, product.sizes.find((size) => size.id === sizeId)?.name]
+            .filter(Boolean)
+            .join(" / ") || null,
+        },
+        customer
+      );
       await refreshCart();
       setStatus({ type: "success", message: "Added to cart." });
       openCart();

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { IconCheckCircle } from "@/components/icons";
+import { takePurchaseUser, trackPurchase } from "@/lib/analytics";
 import { ApiError } from "@/lib/api";
 import { getOrder } from "@/lib/queries";
 import type { Order } from "@/lib/types";
@@ -28,6 +30,7 @@ function OrderSuccessContent() {
   const searchParams = useSearchParams();
   const paymentState = searchParams.get("payment");
 
+  const { customer, loading: authLoading } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,6 +39,26 @@ function OrderSuccessContent() {
       .then(setOrder)
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load your order."));
   }, [params.id]);
+
+  // Purchase / purchase - once per order (trackPurchase guards via localStorage,
+  // like the Blade success page did).
+  useEffect(() => {
+    if (!order || authLoading) return;
+    const buyer = takePurchaseUser(order.id) ?? customer;
+    trackPurchase(
+      order,
+      order.items
+        .filter((item) => item.product_id !== null)
+        .map((item) => ({
+          id: item.product_id!,
+          name: item.product_name,
+          price: item.price,
+          quantity: item.quantity,
+          variant: [item.variant_color, item.variant_size].filter(Boolean).join(" / ") || null,
+        })),
+      buyer
+    );
+  }, [order, authLoading, customer]);
 
   const banner = paymentState ? PAYMENT_BANNERS[paymentState] : null;
 

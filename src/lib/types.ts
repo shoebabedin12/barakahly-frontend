@@ -205,6 +205,27 @@ export interface Settings {
   meta_description: string | null;
   flash_deal_ends_at: string | null;
   maintenance_mode: boolean;
+  facebook_pixel_id?: string | null;
+  clarity_project_id?: string | null;
+  gtm_id?: string | null;
+}
+
+/** GET /api/v1/seo/catalog (barakahly-api) - feeds sitemap.xml + product-feed.xml. */
+export interface SeoCatalog {
+  products: {
+    id: number;
+    slug: string;
+    sku: string;
+    name: string;
+    description: string | null;
+    price: number;
+    discount_price: number | null;
+    stock: number;
+    brand: string | null;
+    category: string | null;
+    image: string | null;
+    updated_at: string | null;
+  }[];
 }
 
 export interface Customer {

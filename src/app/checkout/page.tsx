@@ -3,12 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { useCart } from "@/components/CartProvider";
 import { IconChevronDown } from "@/components/icons";
 import { FloatingInput, FloatingTextarea } from "@/components/FloatingField";
 import { PasswordRequirements, passwordMeetsRequirements } from "@/components/PasswordRequirements";
+import { rememberPurchaseUser, trackBeginCheckout } from "@/lib/analytics";
 import { ApiError } from "@/lib/api";
 import { placeOrder, sendCheckoutOtp, verifyCheckoutOtp, initSslcommerzPayment } from "@/lib/checkout";
 import { getAppliedCoupon, setAppliedCoupon } from "@/lib/coupon";
@@ -77,6 +78,24 @@ function CheckoutForm() {
     setEmail((v) => v || customer.email || "");
     setAddress((v) => v || customer.address || "");
   }, [customer]);
+
+  // InitiateCheckout / begin_checkout once per visit, when the cart (and
+  // auth, for CAPI user matching) has loaded and isn't empty.
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || cartLoading || authLoading || !cart?.items.length) return;
+    checkoutTracked.current = true;
+    trackBeginCheckout(
+      cart.items.map((item) => ({
+        id: item.product_id,
+        name: item.name,
+        price: item.unit_price,
+        quantity: item.quantity,
+        variant: [item.variant_color, item.variant_size].filter(Boolean).join(" / ") || null,
+      })),
+      customer
+    );
+  }, [cart, cartLoading, authLoading, customer]);
 
   const coupon = getAppliedCoupon();
   const selectedPaymentMethod = options?.payment_methods.find((m) => m.id === paymentMethodId);
@@ -179,6 +198,11 @@ function CheckoutForm() {
         password: authenticated ? undefined : password,
         password_confirmation: authenticated ? undefined : passwordConfirmation,
       });
+
+      // The success page only sees the order; hand it the buyer's contact
+      // details (same tab, survives the SSLCommerz round-trip) so the
+      // server-side Purchase event can match guests too.
+      rememberPurchaseUser(order.id, { email, phone });
 
       setAppliedCoupon(null);
       await refreshCart();
