@@ -167,6 +167,7 @@ export interface CheckoutOptions {
 export interface OrderItem {
   id: number;
   product_id: number | null;
+  product_variant_id?: number | null;
   product_name: string;
   variant_color: string | null;
   variant_size: string | null;

@@ -10,9 +10,21 @@ function track(event: string, params: Record<string, unknown>) {
   if (typeof fbq === "function") fbq("track", event, { currency: "BDT", content_type: "product", ...params });
 }
 
+/**
+ * Catalog id of a cart/order line, matching g:id in /product-feed.xml:
+ * "<productId>-v<variantId>" for a color/size variant, else the product id.
+ */
+function catalogId(productId: number, variantId: number | null | undefined) {
+  return variantId ? `${productId}-v${variantId}` : String(productId);
+}
+
 export function trackViewContent(product: ProductDetail) {
+  // No variant is chosen yet on the product page, so a product with variants
+  // is reported as its group (the feed's g:item_group_id = product id).
+  const grouped = product.variants.length > 0;
   track("ViewContent", {
-    content_ids: [product.id],
+    content_type: grouped ? "product_group" : "product",
+    content_ids: [String(product.id)],
     content_name: product.name,
     value: product.discount_price ?? product.price,
   });
@@ -25,7 +37,7 @@ export function trackAddToCart(cart: CartResponse, productId: number, variantId:
   );
   if (!line) return;
   track("AddToCart", {
-    content_ids: [String(productId)],
+    content_ids: [catalogId(productId, variantId)],
     content_name: line.name,
     value: line.unit_price * quantity,
   });
@@ -34,7 +46,7 @@ export function trackAddToCart(cart: CartResponse, productId: number, variantId:
 export function trackInitiateCheckout(cart: CartResponse) {
   if (!cart.items.length) return;
   track("InitiateCheckout", {
-    content_ids: cart.items.map((item) => item.product_id),
+    content_ids: cart.items.map((item) => catalogId(item.product_id, item.product_variant_id)),
     value: cart.subtotal,
     num_items: cart.count,
   });
@@ -51,7 +63,9 @@ export function trackPurchase(order: Order) {
   }
   track("Purchase", {
     value: order.total_amount,
-    content_ids: (order.items ?? []).map((item) => item.product_id).filter(Boolean),
+    content_ids: (order.items ?? [])
+      .filter((item) => item.product_id)
+      .map((item) => catalogId(item.product_id!, item.product_variant_id)),
   });
 }
 
