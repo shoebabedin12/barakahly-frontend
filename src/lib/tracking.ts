@@ -4,10 +4,21 @@ import type { CartResponse, Order, ProductDetail } from "./types";
 
 type Fbq = (command: "track", event: string, params?: Record<string, unknown>) => void;
 
-/** Sends a Facebook Pixel standard event, if the Pixel is configured and loaded. */
+type PixelWindow = { fbq?: Fbq; __fbqPending?: Parameters<Fbq>[] };
+
+/**
+ * Sends a Facebook Pixel standard event. The Pixel snippet loads
+ * afterInteractive, i.e. after hydration, so effects on a directly opened
+ * page (ViewContent on a product page from an ad) run before fbq exists.
+ * Those events wait in window.__fbqPending; the snippet in TrackingScripts
+ * sends them right after init + PageView. If no Pixel is configured the
+ * queue is simply never read.
+ */
 function track(event: string, params: Record<string, unknown>) {
-  const fbq = (window as unknown as { fbq?: Fbq }).fbq;
-  if (typeof fbq === "function") fbq("track", event, { currency: "BDT", content_type: "product", ...params });
+  const w = window as unknown as PixelWindow;
+  const args: Parameters<Fbq> = ["track", event, { currency: "BDT", content_type: "product", ...params }];
+  if (typeof w.fbq === "function") w.fbq(...args);
+  else (w.__fbqPending ??= []).push(args);
 }
 
 /**
