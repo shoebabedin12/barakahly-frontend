@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { trackInitiateCheckout } from "@/lib/tracking";
+import { setPixelUser, trackInitiateCheckout } from "@/lib/tracking";
 import { useAuth } from "@/components/AuthProvider";
 import { useCart } from "@/components/CartProvider";
 import { IconChevronDown } from "@/components/icons";
@@ -171,6 +171,8 @@ function CheckoutForm() {
     }
 
     setSubmitting(true);
+    // Hashed by /api/meta-events for the Conversions API copy of Purchase.
+    setPixelUser({ email, phone });
     try {
       const order = await placeOrder({
         name,

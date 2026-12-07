@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { apiGet } from "@/lib/api";
 import { getToken, logout as clearToken } from "@/lib/auth";
 import type { Customer } from "@/lib/types";
+import { setPixelUser } from "@/lib/tracking";
 
 interface AuthContextValue {
   customer: Customer | null;
@@ -28,6 +29,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const response = await apiGet<{ customer: Customer }>("/api/v1/auth/me");
       setCustomer(response.customer);
+      setPixelUser({ email: response.customer.email, phone: response.customer.phone });
     } catch {
       clearToken();
       setCustomer(null);

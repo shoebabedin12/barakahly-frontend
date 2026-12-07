@@ -10,6 +10,7 @@ import { Footer } from "@/components/Footer";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { ScrollReveal } from "@/components/ScrollReveal";
 import { TrackingScripts } from "@/components/TrackingScripts";
+import { FloatingChat } from "@/components/FloatingChat";
 import { QuickViewDrawer } from "@/components/QuickViewDrawer";
 import { QuickViewProvider } from "@/components/QuickViewProvider";
 import { getCategories, getSettings } from "@/lib/queries";
@@ -27,6 +28,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 export async function generateMetadata(): Promise<Metadata> {
   try {
     const settings = await getSettings();
+    const fbVerification = settings.facebook_domain_verification;
     return {
       title: settings.meta_title || settings.site_name,
       description: settings.meta_description ?? undefined,
@@ -34,6 +36,11 @@ export async function generateMetadata(): Promise<Metadata> {
       icons: settings.site_favicon
         ? { icon: settings.site_favicon, shortcut: settings.site_favicon, apple: settings.site_favicon }
         : undefined,
+      // <meta name="facebook-domain-verification"> for Meta Business Manager.
+      verification:
+        fbVerification && /^[A-Za-z0-9]+$/.test(fbVerification)
+          ? { other: { "facebook-domain-verification": fbVerification } }
+          : undefined,
     };
   } catch {
     return { title: "Barakahly" };
@@ -67,6 +74,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 <CartDrawer />
                 <QuickViewDrawer />
               </QuickViewProvider>
+              <FloatingChat settings={settings} />
               <TrackingScripts settings={settings} />
               <ScrollReveal />
             </CartProvider>

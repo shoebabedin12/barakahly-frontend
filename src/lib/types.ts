@@ -210,6 +210,8 @@ export interface Settings {
   flash_deal_ends_at: string | null;
   maintenance_mode: boolean;
   facebook_pixel_id: string | null;
+  /** Meta Business Manager domain verification code (content of the meta tag). */
+  facebook_domain_verification?: string | null;
   gtm_id: string | null;
   clarity_project_id: string | null;
 }
