@@ -11,7 +11,7 @@ import { IconChevronDown } from "@/components/icons";
 import { FloatingInput, FloatingTextarea } from "@/components/FloatingField";
 import { PasswordRequirements, passwordMeetsRequirements } from "@/components/PasswordRequirements";
 import { ApiError } from "@/lib/api";
-import { placeOrder, sendCheckoutOtp, verifyCheckoutOtp, initSslcommerzPayment } from "@/lib/checkout";
+import { checkCheckoutPhone, placeOrder, sendCheckoutOtp, verifyCheckoutOtp, initSslcommerzPayment } from "@/lib/checkout";
 import { getAppliedCoupon, setAppliedCoupon } from "@/lib/coupon";
 import { getCheckoutOptions } from "@/lib/queries";
 import type { CheckoutOptions } from "@/lib/types";
@@ -61,6 +61,9 @@ function CheckoutForm() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set when the phone is on the shop's "no cash on delivery" list.
+  const [codNotice, setCodNotice] = useState<string | null>(null);
+  const [checkingPhone, setCheckingPhone] = useState(false);
 
   const cartReady = Boolean(cart) && !cartLoading;
   useEffect(() => {
@@ -86,7 +89,8 @@ function CheckoutForm() {
   }, [customer]);
 
   const coupon = getAppliedCoupon();
-  const selectedPaymentMethod = options?.payment_methods.find((m) => m.id === paymentMethodId);
+  const paymentMethods = (options?.payment_methods ?? []).filter((m) => !codNotice || m.code !== "cod");
+  const selectedPaymentMethod = paymentMethods.find((m) => m.id === paymentMethodId);
   const selectedShippingZone = options?.shipping_zones.find((z) => z.id === shippingZoneId);
   const shippingCharge = selectedShippingZone ? Number(selectedShippingZone.charge) : 0;
   const discount = coupon?.discount ?? 0;
@@ -127,7 +131,7 @@ function CheckoutForm() {
     }
   }
 
-  function handleContinueStep1() {
+  async function handleContinueStep1() {
     setError(null);
     if (!name || !phone || !address) {
       setError("Please fill in your name, phone, and shipping address.");
@@ -140,6 +144,23 @@ function CheckoutForm() {
     if (!authenticated && !passwordMeetsRequirements(password, passwordConfirmation)) {
       setError("Please choose a password that meets all the requirements below.");
       return;
+    }
+    setCheckingPhone(true);
+    try {
+      const check = await checkCheckoutPhone(phone);
+      if (!check.can_order) {
+        setError(check.message);
+        return;
+      }
+      const notice = check.cash_on_delivery ? null : check.message;
+      setCodNotice(notice);
+      // Move off cash on delivery if it was the preselected method.
+      const allowed = (options?.payment_methods ?? []).filter((m) => !notice || m.code !== "cod");
+      if (!allowed.some((m) => m.id === paymentMethodId)) setPaymentMethodId(allowed[0]?.id ?? null);
+    } catch {
+      // The check is a convenience; placing the order enforces the same rules.
+    } finally {
+      setCheckingPhone(false);
     }
     setActiveStep(2);
   }
@@ -342,9 +363,10 @@ function CheckoutForm() {
                 <button
                   type="button"
                   onClick={handleContinueStep1}
-                  className="mt-4 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-background"
+                  disabled={checkingPhone}
+                  className="mt-4 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-background disabled:opacity-50"
                 >
-                  Continue
+                  {checkingPhone ? "Checking..." : "Continue"}
                 </button>
               </div>
             )}
@@ -375,7 +397,7 @@ function CheckoutForm() {
                 2
               </span>
               <span className="font-semibold text-dark">Shipping Method</span>
-              {shippingZoneId && activeStep !== 2 && (
+              {step1Complete && shippingZoneId && activeStep !== 2 && (
                 <span className="ml-auto text-sm font-medium text-primary">Edit</span>
               )}
             </button>
@@ -438,8 +460,11 @@ function CheckoutForm() {
 
             {activeStep === 3 && (
               <div className="border-t border-black/10 p-4 dark:border-white/10">
+                {codNotice && (
+                  <p className="mb-3 rounded-lg bg-secondary/15 p-3 text-sm text-dark">{codNotice}</p>
+                )}
                 <div className="flex flex-col gap-2">
-                  {options.payment_methods.map((method) => (
+                  {paymentMethods.map((method) => (
                     <label
                       key={method.id}
                       className={`flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-sm ${

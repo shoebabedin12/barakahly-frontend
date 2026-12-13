@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import type { Settings } from "@/lib/types";
-import { whatsappUrl } from "@/lib/whatsapp";
+import { websiteWhatsappMessage, whatsappUrl } from "@/lib/whatsapp";
 
 /**
  * m.me link for the Facebook page URL saved in Admin -> Settings
@@ -53,7 +53,10 @@ export function FloatingChat({ settings }: { settings: Settings | null }) {
   const pathname = usePathname();
   const hideOnPhones = BUSY_ON_PHONES.some((re) => re.test(pathname));
   const messenger = messengerUrl(settings?.facebook);
-  const whatsapp = settings?.whatsapp ? whatsappUrl(settings.whatsapp) : null;
+  // On a product page, send its link too, so the shop sees what they looked at.
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://barakahly.com").replace(/\/+$/, "");
+  const page = /^\/products\/[^/]+/.test(pathname) ? `${appUrl}${pathname}` : null;
+  const whatsapp = settings?.whatsapp ? whatsappUrl(settings.whatsapp, websiteWhatsappMessage(page)) : null;
   if (!messenger && !whatsapp) return null;
 
   const button =

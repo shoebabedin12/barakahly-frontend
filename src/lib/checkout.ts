@@ -8,6 +8,15 @@ export function sendCheckoutOtp(email: string) {
   return apiPost<{ message: string }>("/api/v1/checkout/send-otp", { email }, { anonymous: true });
 }
 
+/** Whether this phone may order, and pay cash on delivery (Admin > Phone Blocklist). */
+export function checkCheckoutPhone(phone: string) {
+  return apiPost<{ can_order: boolean; cash_on_delivery: boolean; message: string | null }>(
+    "/api/v1/checkout/phone-check",
+    { phone },
+    { anonymous: true }
+  );
+}
+
 export function verifyCheckoutOtp(email: string, code: string) {
   return apiPost<{ message: string; verify_token: string }>("/api/v1/checkout/verify-otp", {
     email,

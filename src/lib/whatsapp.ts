@@ -15,3 +15,13 @@ export function whatsappUrl(raw: string, message?: string): string {
   const base = `https://wa.me/${whatsappNumber(raw)}`;
   return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
+
+/**
+ * Pre-filled first message for the site's general WhatsApp buttons, so the
+ * shop can tell a chat came from the website (Meta's click-to-WhatsApp ads
+ * open with "Hello! Can I get more info on this?" instead). `page` says where
+ * the customer was: a product link, or a page name such as "Contact page".
+ */
+export function websiteWhatsappMessage(page?: string | null): string {
+  return `Assalamu alaikum, ami barakahly.com theke message korchi.${page ? `\n${page}` : ""}`;
+}

@@ -125,11 +125,12 @@ export default function CartPage() {
                 </Link>
 
                 <div className="flex flex-1 flex-col">
-                  <div className="flex items-start justify-between gap-2">
+                  {/* SKU under the name on phones, beside it from sm up, so it never squeezes the name. */}
+                  <div className="flex flex-col gap-0.5 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
                     <Link href={`/products/${item.slug}`} className="font-medium text-dark hover:text-primary">
                       {item.name}
                     </Link>
-                    <span className="shrink-0 text-xs text-dark/40">{item.sku}</span>
+                    <span className="break-all text-xs text-dark/40 sm:shrink-0">{item.sku}</span>
                   </div>
 
                   {(item.variant_color || item.variant_size) && (

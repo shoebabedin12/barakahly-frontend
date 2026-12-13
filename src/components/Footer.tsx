@@ -7,7 +7,7 @@ import { AppQrCode } from "./AppQrCode";
 import { getCheckoutOptions } from "@/lib/queries";
 import { ApiError } from "@/lib/api";
 import { subscribeNewsletter } from "@/lib/site";
-import { whatsappUrl } from "@/lib/whatsapp";
+import { websiteWhatsappMessage, whatsappUrl } from "@/lib/whatsapp";
 import type { Category, Settings } from "@/lib/types";
 import { IconEnvelope, IconMapPin, IconPhone } from "./icons";
 
@@ -194,7 +194,7 @@ export function Footer({ settings, categories }: { settings: Settings | null; ca
                 </a>
               )}
               {settings?.whatsapp && (
-                <a href={whatsappUrl(settings.whatsapp)} target="_blank" rel="noopener" title="WhatsApp" className="flex h-9 w-9 items-center justify-center rounded-full bg-background/10 text-background/80 transition hover:-translate-y-0.5 hover:bg-secondary hover:text-dark">
+                <a href={whatsappUrl(settings.whatsapp, websiteWhatsappMessage())} target="_blank" rel="noopener" title="WhatsApp" className="flex h-9 w-9 items-center justify-center rounded-full bg-background/10 text-background/80 transition hover:-translate-y-0.5 hover:bg-secondary hover:text-dark">
                   <WhatsappIcon />
                 </a>
               )}
