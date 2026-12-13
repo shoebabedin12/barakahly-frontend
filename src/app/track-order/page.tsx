@@ -126,6 +126,23 @@ export default function TrackOrderPage() {
             </ol>
           )}
 
+          {order.courier && !cancelled && (
+            <p className="mt-6 rounded-xl bg-primary/5 px-4 py-3 text-sm text-dark">
+              Sent with <strong>{order.courier.name}</strong>
+              {order.courier.tracking_code && <> (tracking {order.courier.tracking_code})</>}.{" "}
+              {order.courier.tracking_url && (
+                <a
+                  href={order.courier.tracking_url}
+                  target="_blank"
+                  rel="noopener"
+                  className="font-semibold text-primary underline underline-offset-2"
+                >
+                  Follow your parcel
+                </a>
+              )}
+            </p>
+          )}
+
           {order.items && order.items.length > 0 && (
             <ul className="mt-8 divide-y divide-black/10 border-t border-black/10 dark:divide-white/10 dark:border-white/10">
               {order.items.map((item) => (

@@ -47,6 +47,16 @@ export default function AccountOrderDetailPage() {
         <div>
           <p className="text-dark/60">Order Status</p>
           <p className="font-medium capitalize text-dark">{order.order_status}</p>
+          {order.courier?.tracking_url && order.order_status !== "cancelled" && (
+            <a
+              href={order.courier.tracking_url}
+              target="_blank"
+              rel="noopener"
+              className="text-xs font-semibold text-primary underline underline-offset-2"
+            >
+              Track parcel ({order.courier.name})
+            </a>
+          )}
         </div>
 
         <div className="sm:col-span-3">

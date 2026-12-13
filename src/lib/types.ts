@@ -188,6 +188,8 @@ export interface Order {
   payment_status: string;
   order_status: string;
   shipping_address: string;
+  /** Set once the parcel is handed to a courier. */
+  courier?: { name: string; tracking_code: string | null; tracking_url: string | null } | null;
   created_at: string;
   items: OrderItem[];
 }
