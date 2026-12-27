@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Shop Barakahly on your phone - faster checkout, order tracking and your wishlist in one app.",
 };
 
-const APK_URL = "/downloads/barakahly-1.0.0.apk";
+const APK_URL = "/downloads/barakahly-1.1.0.apk";
 
 const FEATURES = [
   "Browse every category and new arrival",
@@ -35,7 +35,7 @@ export default function AppPage() {
           </svg>
           Download the app (APK, 89 MB)
         </a>
-        <p className="text-xs text-dark/40">Version 1.0.0 · Android 7.0 or newer · Google Play and App Store coming soon</p>
+        <p className="text-xs text-dark/40">Version 1.1.0 · Android 7.0 or newer · Google Play and App Store coming soon</p>
 
         {/* On a computer: scan to open this page on the phone. */}
         <div className="mt-4 hidden items-center gap-5 rounded-2xl border border-black/10 bg-white p-5 text-left sm:flex dark:border-white/10 dark:bg-white/5">
