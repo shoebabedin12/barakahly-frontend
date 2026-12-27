@@ -52,6 +52,7 @@ export async function logout() {
 export interface ProfilePayload {
   name: string;
   phone: string;
+  /** Empty clears it. */
   email?: string;
   address?: string;
   city?: string;

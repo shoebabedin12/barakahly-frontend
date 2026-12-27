@@ -26,13 +26,13 @@ export function PasswordRequirements({ password, confirmation }: { password: str
       {checks.map((check) => (
         <li
           key={check.label}
-          className={`flex items-center gap-2 text-xs font-medium transition ${
-            check.met ? "text-success" : "text-dark/40"
+          className={`flex items-center gap-2 text-sm font-medium transition ${
+            check.met ? "text-primary" : "text-dark/70"
           }`}
         >
           <span
             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition ${
-              check.met ? "border-success bg-success text-background" : "border-black/20 dark:border-white/20"
+              check.met ? "border-primary bg-primary text-background" : "border-black/20 dark:border-white/20"
             }`}
           >
             {check.met && (

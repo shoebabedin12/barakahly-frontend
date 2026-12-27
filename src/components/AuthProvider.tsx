@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiGet } from "@/lib/api";
+import { ApiError, apiGet } from "@/lib/api";
 import { getToken, logout as clearToken } from "@/lib/auth";
 import type { Customer } from "@/lib/types";
 import { setPixelUser } from "@/lib/tracking";
@@ -30,8 +30,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const response = await apiGet<{ customer: Customer }>("/api/v1/auth/me");
       setCustomer(response.customer);
       setPixelUser({ email: response.customer.email, phone: response.customer.phone });
-    } catch {
-      clearToken();
+    } catch (err) {
+      // Only a rejected token means signed out; a dropped connection doesn't.
+      if (err instanceof ApiError && err.status === 401) clearToken();
       setCustomer(null);
     } finally {
       setLoading(false);

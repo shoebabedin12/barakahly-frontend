@@ -1,157 +1,149 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Empty, LoadFailed, Loading, OrderRows, OrderStatus, PageTitle, Panel, orderDate, outlineButton, taka, textLink } from "@/components/account";
 import { useAuth } from "@/components/AuthProvider";
-import { IconBanknotes, IconEnvelope, IconHeart, IconPhone, IconShoppingBag } from "@/components/icons";
-import { getOrders } from "@/lib/queries";
+import { OrderProgress } from "@/components/OrderProgress";
+import { getOrder, getOrders } from "@/lib/queries";
 import type { Order } from "@/lib/types";
 
-const STATUS_STYLES: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-700",
-  processing: "bg-blue-100 text-blue-700",
-  shipped: "bg-purple-100 text-purple-700",
-  delivered: "bg-success/15 text-success",
-  cancelled: "bg-danger/15 text-danger",
-};
-
-export default function AccountDashboardPage() {
+export default function AccountOverviewPage() {
   const { customer } = useAuth();
-  const [recentOrders, setRecentOrders] = useState<Order[] | null>(null);
+  const [orders, setOrders] = useState<Order[] | null>(null);
+  const [latestItems, setLatestItems] = useState<Order["items"]>([]);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     getOrders(1)
-      .then((res) => setRecentOrders(res.data.slice(0, 5)))
-      .catch(() => setRecentOrders([]));
-  }, []);
+      .then((res) => {
+        setOrders(res.data.slice(0, 4));
+        const latest = res.data[0];
+        // The list has no items; the photos are a bonus, so a failure is ignored.
+        if (latest) {
+          getOrder(latest.id)
+            .then((order) => setLatestItems(order.items))
+            .catch(() => {});
+        }
+      })
+      .catch(() => setFailed(true));
+  }, [attempt]);
 
   if (!customer) return null;
 
+  const [latest, ...earlier] = orders ?? [];
+  const facts = [
+    { label: "Orders", value: customer.orders_count, href: "/account/orders" },
+    { label: "Wishlist", value: customer.wishlist_count, href: "/account/wishlist" },
+    { label: "Spent on delivered orders", value: taka(customer.total_spent) },
+  ];
+
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-bold text-dark sm:text-3xl">My Account</h1>
-        <p className="mt-1 text-sm text-dark/60">Welcome back, {customer.name}</p>
-      </div>
+      <PageTitle>Hello, {customer.name.trim().split(/\s+/)[0]}</PageTitle>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-black/10 bg-white p-5 dark:border-white/10 dark:bg-white/5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm text-dark/60">Total Spent</p>
-              <h3 className="mt-2 text-xl font-bold text-dark">{customer.total_spent.toFixed(0)} &#2547;</h3>
-            </div>
-            <div className="rounded-xl bg-primary/10 p-2.5 text-primary">
-              <IconBanknotes className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
+      {failed ? (
+        <Panel>
+          <LoadFailed
+            what="your orders"
+            onRetry={() => {
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        </Panel>
+      ) : orders === null ? (
+        <Panel>
+          <Loading what="your orders" />
+        </Panel>
+      ) : !latest ? (
+        <Panel>
+          <Empty title="No orders yet" text="When you order something, you can follow the delivery here." href="/products" action="Start shopping" />
+        </Panel>
+      ) : (
+        <Panel title="Your latest order" action={<OrderStatus status={latest.order_status} />}>
+          <p className="text-dark/70">
+            <span className="font-semibold text-dark">{latest.order_number}</span>, placed {orderDate(latest.created_at)}, {taka(latest.total_amount)}
+          </p>
 
-        <div className="rounded-2xl border border-black/10 bg-white p-5 dark:border-white/10 dark:bg-white/5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm text-dark/60">Total Orders</p>
-              <h3 className="mt-2 text-xl font-bold text-dark">{customer.orders_count}</h3>
-            </div>
-            <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
-              <IconShoppingBag className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
+          {latestItems.length > 0 && (
+            <ul className="mt-4 flex gap-2.5">
+              {latestItems.slice(0, 4).map((item) => (
+                <li key={item.id} className="relative h-16 w-16 overflow-hidden rounded-xl bg-black/5 dark:bg-white/5">
+                  {item.image && <Image src={item.image} alt={item.product_name} fill sizes="64px" className="object-cover" />}
+                </li>
+              ))}
+              {latestItems.length > 4 && (
+                <li className="flex h-16 items-center px-1 text-sm font-semibold text-dark/70">+{latestItems.length - 4} more</li>
+              )}
+            </ul>
+          )}
 
-        <div className="rounded-2xl border border-black/10 bg-white p-5 dark:border-white/10 dark:bg-white/5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm text-dark/60">Wishlist Items</p>
-              <h3 className="mt-2 text-xl font-bold text-dark">{customer.wishlist_count}</h3>
-            </div>
-            <div className="rounded-xl bg-danger/10 p-2.5 text-danger">
-              <IconHeart className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-2xl border border-black/10 bg-white p-6 dark:border-white/10 dark:bg-white/5">
-        <h2 className="mb-4 text-lg font-bold text-dark">Account Info</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-background p-2.5 text-primary">
-              <IconPhone className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs text-dark/60">Phone</p>
-              <p className="text-sm font-medium text-dark">{customer.phone}</p>
-            </div>
-          </div>
-
-          {customer.email && (
-            <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-background p-2.5 text-primary">
-                <IconEnvelope className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs text-dark/60">Email</p>
-                <p className="text-sm font-medium text-dark">{customer.email}</p>
-              </div>
+          {latest.order_status !== "cancelled" && (
+            <div className="mt-6">
+              <OrderProgress status={latest.order_status} />
             </div>
           )}
-        </div>
-      </div>
 
-      <div className="rounded-2xl border border-black/10 bg-white p-6 dark:border-white/10 dark:bg-white/5">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-dark">Recent Orders</h2>
-          <Link href="/account/orders" className="text-sm font-medium text-primary hover:underline">
-            View All &rarr;
-          </Link>
-        </div>
-
-        {recentOrders === null && <p className="text-sm text-dark/60">Loading...</p>}
-
-        {recentOrders?.length === 0 && (
-          <div className="py-10 text-center">
-            <IconShoppingBag className="mx-auto h-10 w-10 text-dark/20" />
-            <p className="mt-3 text-dark/60">You have not placed any orders yet.</p>
-            <Link href="/products" className="mt-3 inline-block text-sm font-medium text-primary hover:underline">
-              Start Shopping &rarr;
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Link href={`/account/orders/${latest.id}`} className={outlineButton}>
+              See order details
             </Link>
+            {latest.courier?.tracking_url && latest.order_status === "shipped" && (
+              <a href={latest.courier.tracking_url} target="_blank" rel="noopener" className={textLink}>
+                Track parcel with {latest.courier.name}
+              </a>
+            )}
           </div>
-        )}
+        </Panel>
+      )}
 
-        {recentOrders && recentOrders.length > 0 && (
-          <div className="divide-y divide-black/10 dark:divide-white/10">
-            {recentOrders.map((order) => (
-              <Link
-                key={order.id}
-                href={`/account/orders/${order.id}`}
-                className="flex flex-wrap items-center justify-between gap-3 px-3 py-4 transition first:pt-0 last:pb-0 hover:bg-background"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="rounded-xl bg-background p-2.5 text-primary">
-                    <IconShoppingBag className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-dark">{order.order_number}</p>
-                    <p className="text-sm text-dark/60">{new Date(order.created_at).toLocaleDateString()}</p>
-                  </div>
-                </div>
+      {earlier.length > 0 && (
+        <Panel
+          title="Earlier orders"
+          action={
+            <Link href="/account/orders" className={textLink}>
+              See all orders
+            </Link>
+          }
+        >
+          <OrderRows orders={earlier} />
+        </Panel>
+      )}
 
-                <div className="flex items-center gap-4">
-                  <p className="font-semibold text-dark">{order.total_amount.toFixed(0)} &#2547;</p>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-medium capitalize ${
-                      STATUS_STYLES[order.order_status] ?? "bg-black/5 text-dark/70"
-                    }`}
-                  >
-                    {order.order_status}
-                  </span>
-                </div>
-              </Link>
-            ))}
+      <dl className="flex flex-wrap gap-x-10 gap-y-4 px-1">
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <dt className="text-sm text-dark/70">{fact.label}</dt>
+            <dd className="text-xl font-extrabold text-dark">
+              {fact.href ? (
+                <Link href={fact.href} className="hover:text-primary hover:underline">
+                  {fact.value}
+                </Link>
+              ) : (
+                fact.value
+              )}
+            </dd>
           </div>
-        )}
-      </div>
+        ))}
+      </dl>
+
+      <Panel
+        title="Delivery details"
+        action={
+          <Link href="/account/profile" className={textLink}>
+            {customer.address ? "Change" : "Add your address"}
+          </Link>
+        }
+      >
+        <p className="font-semibold text-dark">{customer.name}</p>
+        <p className="text-dark/70">{customer.phone}</p>
+        <p className="mt-1 whitespace-pre-line text-dark/70">
+          {customer.address ? [customer.address, customer.city].filter(Boolean).join(", ") : "Save your address once and checkout fills it in for you."}
+        </p>
+      </Panel>
     </>
   );
 }

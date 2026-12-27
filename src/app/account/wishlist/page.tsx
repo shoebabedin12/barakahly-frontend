@@ -1,26 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { Empty, FormMessage, LoadFailed, Loading, PageTitle, Panel } from "@/components/account";
+import { useAuth } from "@/components/AuthProvider";
+import { IconXMark } from "@/components/icons";
 import { ProductCard } from "@/components/ProductCard";
-import { IconHeart } from "@/components/icons";
 import { getWishlist } from "@/lib/queries";
-import { toggleWishlist } from "@/lib/wishlist";
 import type { ProductListItem } from "@/lib/types";
+import { toggleWishlist } from "@/lib/wishlist";
 
 export default function AccountWishlistPage() {
+  const { customer, setCustomer } = useAuth();
   const [products, setProducts] = useState<ProductListItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    getWishlist().then(setProducts);
-  }, []);
+    getWishlist()
+      .then(setProducts)
+      .catch(() => setFailed(true));
+  }, [attempt]);
 
-  async function handleRemove(productId: number) {
-    setBusyId(productId);
+  async function handleRemove(product: ProductListItem) {
+    setBusyId(product.id);
+    setError(null);
     try {
-      await toggleWishlist(productId);
-      setProducts((prev) => prev?.filter((p) => p.id !== productId) ?? null);
+      await toggleWishlist(product.id);
+      setProducts((prev) => prev?.filter((p) => p.id !== product.id) ?? null);
+      // Keeps the count on the overview right.
+      if (customer) setCustomer({ ...customer, wishlist_count: Math.max(0, customer.wishlist_count - 1) });
+    } catch {
+      setError(`Could not remove ${product.name}. Try again.`);
     } finally {
       setBusyId(null);
     }
@@ -28,36 +40,43 @@ export default function AccountWishlistPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold text-dark sm:text-3xl">Wishlist</h1>
+      <PageTitle>Wishlist</PageTitle>
+      {error && <FormMessage tone="danger">{error}</FormMessage>}
 
-      {products === null && <p className="text-sm text-dark/60">Loading...</p>}
-
-      {products?.length === 0 && (
-        <div className="rounded-2xl border border-black/10 bg-white py-16 text-center dark:border-white/10 dark:bg-white/5">
-          <IconHeart className="mx-auto h-10 w-10 text-dark/20" />
-          <p className="mt-3 text-dark/60">Your wishlist is empty.</p>
-          <Link href="/products" className="mt-3 inline-block text-sm font-medium text-primary hover:underline">
-            Browse products &rarr;
-          </Link>
-        </div>
-      )}
-
-      {products && products.length > 0 && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      {products && products.length > 0 ? (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5">
           {products.map((product) => (
-            <div key={product.id} className="relative">
-              <ProductCard product={product} showWishlist={false} />
+            <li key={product.id} className="relative flex">
+              <ProductCard product={product} showWishlist={false} className="w-full" />
               <button
-                onClick={() => handleRemove(product.id)}
+                type="button"
+                onClick={() => handleRemove(product)}
                 disabled={busyId === product.id}
-                className="absolute right-2 top-2 z-10 rounded-full bg-white/90 p-1.5 text-danger shadow disabled:opacity-50 dark:bg-black/60"
-                aria-label="Remove from wishlist"
+                aria-label={`Remove ${product.name} from wishlist`}
+                title="Remove from wishlist"
+                className="absolute right-2 top-2 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#1B1B1B] shadow transition hover:text-[#C81E1E] disabled:opacity-60"
               >
-                <IconHeart className="h-4 w-4" />
+                <IconXMark className="h-5 w-5" />
               </button>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
+      ) : (
+        <Panel>
+          {failed ? (
+            <LoadFailed
+              what="your wishlist"
+              onRetry={() => {
+                setFailed(false);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          ) : products === null ? (
+            <Loading what="your wishlist" />
+          ) : (
+            <Empty title="Nothing saved yet" text="Tap the heart on a product to keep it here for later." href="/products" action="Browse products" />
+          )}
+        </Panel>
       )}
     </>
   );

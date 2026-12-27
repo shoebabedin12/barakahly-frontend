@@ -1,214 +1,238 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PasswordRequirements, passwordMeetsRequirements } from "@/components/PasswordRequirements";
+import { FormMessage, LoadFailed, Loading, PageTitle, Panel, orderDate, outlineButton, primaryButton } from "@/components/account";
+import { CheckoutField } from "@/components/CheckoutField";
 import { IconFingerprint } from "@/components/icons";
+import { PasswordRequirements, passwordMeetsRequirements } from "@/components/PasswordRequirements";
 import { ApiError } from "@/lib/api";
 import { updatePassword } from "@/lib/authApi";
 import { deletePasskey, listPasskeys, registerPasskey, type Passkey } from "@/lib/passkeyApi";
 import { PasskeyError, isPasskeySupported } from "@/lib/webauthn";
 
-const inputClass =
-  "h-14 w-full rounded-sm border border-black/5 bg-white px-5 text-[15px] text-dark outline-none transition focus:border-primary focus:ring-3 focus:ring-primary/15 dark:border-white/10 dark:bg-white/5";
-
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="overflow-hidden rounded-sm bg-black/2 dark:bg-white/5">
-      <h2 className="border-b border-black/10 bg-black/2 px-6 py-7 text-2xl font-medium text-dark sm:px-10 dark:border-white/10">
-        {title}
-      </h2>
-      <div className="px-6 py-7 sm:px-10">{children}</div>
-    </section>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="flex flex-col gap-3">
-      <span className="text-base font-medium text-dark">{label}</span>
-      {children}
-    </label>
-  );
-}
-
 export default function AccountPasswordPage() {
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [newPasswordConfirmation, setNewPasswordConfirmation] = useState("");
-  const [passwordSaving, setPasswordSaving] = useState(false);
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
-
   const [passkeySupported, setPasskeySupported] = useState(false);
-  const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
-  const [passkeyBusy, setPasskeyBusy] = useState(false);
-  const [passkeyError, setPasskeyError] = useState<string | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time browser feature check on mount, same pattern as AuthProvider's initial auth check
     setPasskeySupported(isPasskeySupported());
-    listPasskeys()
-      .then(setPasskeys)
-      .catch(() => setPasskeys([]));
   }, []);
 
-  async function handleAddPasskey() {
-    const name = window.prompt("Name this passkey (e.g. \"My Phone\"):", "My Device");
-    if (!name) return;
+  return (
+    <>
+      <PageTitle>Password</PageTitle>
+      <Panel title="Change your password">
+        <PasswordForm />
+      </Panel>
+      {passkeySupported && (
+        <Panel title="Fingerprint or face sign-in">
+          <Passkeys />
+        </Panel>
+      )}
+    </>
+  );
+}
 
-    setPasskeyBusy(true);
-    setPasskeyError(null);
-    try {
-      const passkey = await registerPasskey(name);
-      setPasskeys((prev) => [passkey, ...(prev ?? [])]);
-    } catch (err) {
-      setPasskeyError(
-        err instanceof PasskeyError || err instanceof ApiError
-          ? err.message
-          : "Could not add this passkey. Please try again."
-      );
-    } finally {
-      setPasskeyBusy(false);
-    }
-  }
+function PasswordForm() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [visible, setVisible] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [currentError, setCurrentError] = useState<string>();
+  const [message, setMessage] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
 
-  async function handleRemovePasskey(id: number) {
-    setPasskeyBusy(true);
-    setPasskeyError(null);
-    try {
-      await deletePasskey(id);
-      setPasskeys((prev) => (prev ?? []).filter((p) => p.id !== id));
-    } catch (err) {
-      setPasskeyError(err instanceof ApiError ? err.message : "Could not remove this passkey.");
-    } finally {
-      setPasskeyBusy(false);
-    }
-  }
+  const type = visible ? "text" : "password";
 
-  async function handlePasswordSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setPasswordSaving(true);
-    setPasswordError(null);
-    setPasswordSuccess(null);
+    if (saving) return;
+    setMessage(null);
+    if (!current) {
+      setCurrentError("Enter your current password.");
+      return;
+    }
+    if (!passwordMeetsRequirements(next, confirmation)) {
+      setMessage({ tone: "danger", text: "The new password does not meet every point in the list yet." });
+      return;
+    }
+    setSaving(true);
     try {
-      await updatePassword({
-        current_password: currentPassword,
-        password: newPassword,
-        password_confirmation: newPasswordConfirmation,
-      });
-      setCurrentPassword("");
-      setNewPassword("");
-      setNewPasswordConfirmation("");
-      setPasswordSuccess("Password updated successfully.");
+      await updatePassword({ current_password: current, password: next, password_confirmation: confirmation });
+      setCurrent("");
+      setNext("");
+      setConfirmation("");
+      setMessage({ tone: "success", text: "Your password is changed." });
     } catch (err) {
-      setPasswordError(err instanceof ApiError ? err.message : "Could not update your password.");
+      const wrong = err instanceof ApiError ? err.errors?.current_password?.[0] : undefined;
+      if (wrong) setCurrentError(wrong);
+      else setMessage({ tone: "danger", text: err instanceof ApiError ? err.message : "Could not change your password. Check your connection and try again." });
     } finally {
-      setPasswordSaving(false);
+      setSaving(false);
     }
   }
 
   return (
-    <>
-      <Card title="Change Password">
-        <form onSubmit={handlePasswordSubmit} className="flex max-w-md flex-col gap-7">
-          <Field label="Current Password">
-            <input
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="New Password">
-            <input
-              type="password"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Confirm Password">
-            <input
-              type="password"
-              required
-              value={newPasswordConfirmation}
-              onChange={(e) => setNewPasswordConfirmation(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
+    <form onSubmit={handleSubmit} noValidate className="flex max-w-md flex-col gap-4">
+      <CheckoutField
+        id="current-password"
+        label="Current password"
+        type={type}
+        autoComplete="current-password"
+        value={current}
+        error={currentError}
+        onChange={(e) => {
+          setCurrent(e.target.value);
+          setCurrentError(undefined);
+        }}
+      />
+      <CheckoutField id="new-password" label="New password" type={type} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+      <CheckoutField
+        id="confirm-password"
+        label="New password again"
+        type={type}
+        autoComplete="new-password"
+        value={confirmation}
+        onChange={(e) => setConfirmation(e.target.value)}
+      />
+      <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2.5 text-dark">
+        <input type="checkbox" className="h-5 w-5 accent-primary" checked={visible} onChange={(e) => setVisible(e.target.checked)} />
+        Show passwords
+      </label>
+      {next.length > 0 && <PasswordRequirements password={next} confirmation={confirmation} />}
+      {message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}
+      <button type="submit" disabled={saving} className={`w-full sm:w-fit ${primaryButton}`}>
+        {saving ? "Saving..." : "Change password"}
+      </button>
+    </form>
+  );
+}
 
-          {newPassword.length > 0 && (
-            <PasswordRequirements password={newPassword} confirmation={newPasswordConfirmation} />
-          )}
+function Passkeys() {
+  const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("My phone");
+  const [removingId, setRemovingId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-          {passwordError && <p className="text-sm text-danger">{passwordError}</p>}
-          {passwordSuccess && <p className="text-sm text-success">{passwordSuccess}</p>}
+  useEffect(() => {
+    listPasskeys()
+      .then(setPasskeys)
+      .catch(() => setFailed(true));
+  }, [attempt]);
 
-          <button
-            type="submit"
-            disabled={passwordSaving || !passwordMeetsRequirements(newPassword, newPasswordConfirmation)}
-            className="w-fit rounded-sm bg-primary px-7 py-3.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-          >
-            {passwordSaving ? "Updating..." : "Update Password"}
-          </button>
-        </form>
-      </Card>
+  async function run(task: () => Promise<void>, fallback: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await task();
+    } catch (err) {
+      setError(err instanceof PasskeyError || err instanceof ApiError ? err.message : fallback);
+    } finally {
+      setBusy(false);
+    }
+  }
 
-      {passkeySupported && (
-        <Card title="Fingerprint & Passkeys">
-          <div className="mb-5 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <p className="text-sm text-dark/60">
-              Sign in with your fingerprint, face, or device PIN instead of a password.
-            </p>
-            <button
-              type="button"
-              onClick={handleAddPasskey}
-              disabled={passkeyBusy}
-              className="flex shrink-0 items-center gap-2 rounded-sm bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-            >
-              <IconFingerprint className="h-5 w-5" />
-              Add a Passkey
+  const add = () =>
+    run(async () => {
+      const passkey = await registerPasskey(name.trim() || "My device");
+      setPasskeys((prev) => [passkey, ...(prev ?? [])]);
+      setAdding(false);
+    }, "Could not set this up. Try again.");
+
+  const remove = (id: number) =>
+    run(async () => {
+      await deletePasskey(id);
+      setPasskeys((prev) => (prev ?? []).filter((p) => p.id !== id));
+      setRemovingId(null);
+    }, "Could not remove this device. Try again.");
+
+  if (failed) {
+    return (
+      <LoadFailed
+        what="your devices"
+        onRetry={() => {
+          setFailed(false);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    );
+  }
+  if (!passkeys) return <Loading what="your devices" />;
+
+  return (
+    <div className="space-y-5">
+      <p className="text-dark/70">Sign in with your fingerprint, face or screen lock instead of typing a password.</p>
+
+      {passkeys.length > 0 && (
+        <ul className="divide-y divide-black/10 dark:divide-white/10">
+          {passkeys.map((passkey) => (
+            <li key={passkey.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <IconFingerprint className="h-6 w-6 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-dark">{passkey.name}</p>
+                <p className="text-sm text-dark/70">
+                  {passkey.last_used_at
+                    ? `Last used ${orderDate(passkey.last_used_at)}`
+                    : passkey.created_at
+                      ? `Added ${orderDate(passkey.created_at)}`
+                      : "Not used yet"}
+                </p>
+              </div>
+              {removingId === passkey.id ? (
+                <div className="flex gap-4">
+                  <button type="button" disabled={busy} onClick={() => remove(passkey.id)} className="min-h-11 font-semibold text-danger underline underline-offset-4 disabled:opacity-60">
+                    Yes, remove
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setRemovingId(null)} className="min-h-11 font-semibold text-dark/70 underline underline-offset-4">
+                    Keep
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setRemovingId(passkey.id)}
+                  aria-label={`Remove ${passkey.name}`}
+                  className="min-h-11 font-semibold text-dark/70 underline underline-offset-4 hover:text-danger disabled:opacity-60"
+                >
+                  Remove
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {error && <FormMessage tone="danger">{error}</FormMessage>}
+
+      {adding ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void add();
+          }}
+          className="flex max-w-md flex-col gap-3"
+        >
+          <CheckoutField id="passkey-name" label="Name this device" maxLength={255} autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="flex flex-wrap gap-3">
+            <button type="submit" disabled={busy} className={primaryButton}>
+              {busy ? "Waiting for your device..." : "Continue"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => setAdding(false)} className={outlineButton}>
+              Cancel
             </button>
           </div>
-
-          {passkeyError && <p className="mb-3 text-sm text-danger">{passkeyError}</p>}
-
-          {passkeys === null ? (
-            <p className="text-sm text-dark/50">Loading...</p>
-          ) : passkeys.length === 0 ? (
-            <p className="text-sm text-dark/50">No passkeys added yet.</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-black/5 rounded-sm bg-white px-5 dark:divide-white/10 dark:bg-white/5">
-              {passkeys.map((passkey) => (
-                <li key={passkey.id} className="flex items-center justify-between gap-3 py-4">
-                  <div className="flex items-center gap-3">
-                    <IconFingerprint className="h-6 w-6 shrink-0 text-primary dark:text-secondary" />
-                    <div>
-                      <p className="text-sm font-medium text-dark">{passkey.name}</p>
-                      <p className="text-xs text-dark/50">
-                        {passkey.authenticator ? `${passkey.authenticator} · ` : ""}
-                        {passkey.last_used_at
-                          ? `Last used ${new Date(passkey.last_used_at).toLocaleDateString()}`
-                          : `Added ${passkey.created_at ? new Date(passkey.created_at).toLocaleDateString() : ""}`}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemovePasskey(passkey.id)}
-                    disabled={passkeyBusy}
-                    className="text-sm font-medium text-danger disabled:opacity-50"
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+        </form>
+      ) : (
+        <button type="button" disabled={busy} onClick={() => setAdding(true)} className={`w-full sm:w-auto ${outlineButton}`}>
+          <IconFingerprint className="h-5 w-5" />
+          Add this device
+        </button>
       )}
-    </>
+    </div>
   );
 }

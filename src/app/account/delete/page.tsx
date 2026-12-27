@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { FormMessage, PageTitle, Panel, outlineButton } from "@/components/account";
 import { useAuth } from "@/components/AuthProvider";
 import { useCart } from "@/components/CartProvider";
+import { CheckoutField } from "@/components/CheckoutField";
 import { ApiError, apiFetch } from "@/lib/api";
 import { setToken } from "@/lib/auth";
 
@@ -29,64 +32,64 @@ export default function DeleteAccountPage() {
       setToken(null);
       setCustomer(null);
       await refreshCart();
-      router.push("/?account=deleted");
+      router.replace("/login?account=deleted");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not delete your account. Please try again.");
+      setError(err instanceof ApiError ? err.message : "Could not delete your account. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section className="overflow-hidden rounded-sm bg-black/2 dark:bg-white/5">
-      <h1 className="border-b border-black/10 bg-black/2 px-6 py-7 text-2xl font-medium text-dark sm:px-10 dark:border-white/10">
-        Delete Account
-      </h1>
+    <>
+      <PageTitle>Delete account</PageTitle>
+      <Panel>
+        <form onSubmit={handleDelete} noValidate className="flex max-w-lg flex-col gap-5">
+          <div className="text-dark/80">
+            <p className="font-bold text-dark">This removes for good:</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>Your name, phone, email and address</li>
+              <li>Your photo, cart, wishlist and reviews</li>
+              <li>Your sign-in on every device, including the Barakahly app</li>
+            </ul>
+            <p className="mt-3">
+              We keep past orders for delivery and accounting, but they are no longer linked to you. This can&apos;t be undone.
+            </p>
+          </div>
 
-      <form onSubmit={handleDelete} className="flex max-w-lg flex-col gap-5 px-6 py-7 sm:px-10">
-        <div className="rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm text-dark/80">
-          <p className="font-semibold text-dark">This permanently removes:</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
-            <li>Your name, phone, email and address</li>
-            <li>Your profile photo, cart, wishlist and reviews</li>
-            <li>Your sign-in on every device, including the Barakahly app</li>
-          </ul>
-          <p className="mt-3 text-dark/60">
-            Past orders are kept for our delivery and accounting records but are no longer linked to you. This
-            can&apos;t be undone.
-          </p>
-        </div>
-
-        <label className="flex flex-col gap-2 text-sm font-medium text-dark">
-          Your password
-          <input
+          <CheckoutField
+            id="delete-password"
+            label="Your password"
             type="password"
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            className="h-12 rounded-sm border border-black/10 bg-white px-4 text-base outline-none focus:border-danger dark:border-white/10 dark:bg-white/5"
           />
-        </label>
-
-        <label className="flex flex-col gap-2 text-sm font-medium text-dark">
-          Type DELETE to confirm
-          <input
+          <CheckoutField
+            id="delete-confirm"
+            label="Type DELETE to confirm"
+            autoComplete="off"
+            autoCapitalize="characters"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            className="h-12 rounded-sm border border-black/10 bg-white px-4 text-base uppercase outline-none focus:border-danger dark:border-white/10 dark:bg-white/5"
           />
-        </label>
 
-        {error && <p className="text-sm text-danger">{error}</p>}
+          {error && <FormMessage tone="danger">{error}</FormMessage>}
 
-        <button
-          type="submit"
-          disabled={busy || confirm.trim().toUpperCase() !== "DELETE"}
-          className="w-fit rounded-sm bg-danger px-7 py-3.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-        >
-          {busy ? "Deleting..." : "Delete my account"}
-        </button>
-      </form>
-    </section>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="submit"
+              disabled={busy || confirm.trim().toUpperCase() !== "DELETE"}
+              className="min-h-12 rounded-full bg-[#C81E1E] px-7 text-base font-bold text-white transition hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? "Deleting..." : "Delete my account"}
+            </button>
+            <Link href="/account/profile" className={outlineButton}>
+              Keep my account
+            </Link>
+          </div>
+        </form>
+      </Panel>
+    </>
   );
 }

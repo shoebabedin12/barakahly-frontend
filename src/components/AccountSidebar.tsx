@@ -2,19 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "./AuthProvider";
 import { useCart } from "./CartProvider";
 import { logout } from "@/lib/authApi";
 import { IconHeart, IconLock, IconLogout, IconShoppingBag, IconSquares, IconUser } from "./icons";
 
 const NAV_ITEMS = [
-  { href: "/account/profile", label: "My Account", icon: IconUser },
-  { href: "/account", label: "Dashboard", icon: IconSquares },
-  { href: "/account/orders", label: "My Orders", icon: IconShoppingBag },
-  { href: "/account/wishlist", label: "My Wishlist", icon: IconHeart },
-  { href: "/account/password", label: "Change Password", icon: IconLock },
-  { href: "/account/delete", label: "Delete Account", icon: IconLock },
+  { href: "/account", label: "Overview", icon: IconSquares },
+  { href: "/account/orders", label: "Orders", icon: IconShoppingBag },
+  { href: "/account/wishlist", label: "Wishlist", icon: IconHeart },
+  { href: "/account/profile", label: "Profile", icon: IconUser },
+  { href: "/account/password", label: "Password", icon: IconLock },
 ];
 
 /** The customer's photo, or the first letter of their name on the brand gradient. */
@@ -47,6 +46,14 @@ export function AccountSidebar() {
   const { customer, setCustomer } = useAuth();
   const { refreshCart } = useCart();
   const [signingOut, setSigningOut] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+
+  // On phones the row is wider than the screen: bring the current tab into view.
+  useEffect(() => {
+    const row = nav.current;
+    const active = row?.querySelector<HTMLElement>("[aria-current]");
+    if (row && active) row.scrollTo({ left: active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2 });
+  }, [pathname]);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -61,27 +68,42 @@ export function AccountSidebar() {
     }
   }
 
+  const signOutLabel = signingOut ? "Signing out..." : "Sign out";
+
   return (
-    <aside className="flex flex-col gap-6 md:col-span-1">
+    <aside className="min-w-0 sticky-below-header">
       {customer && (
-        <div className="flex items-center gap-4 rounded-sm bg-white px-6 py-5 dark:bg-white/5">
-          <AccountAvatar name={customer.name} src={customer.avatar} className="h-14 w-14 text-xl" />
-          <div className="min-w-0">
-            <p className="text-sm text-dark/60">Hello</p>
-            <p className="text-lg font-bold leading-snug break-words text-dark">{customer.name}</p>
-          </div>
+        <div className="flex items-center gap-3.5 lg:px-4">
+          <AccountAvatar name={customer.name} src={customer.avatar} className="h-12 w-12 text-lg" />
+          <p className="min-w-0 flex-1 text-lg font-bold leading-snug break-words text-dark">{customer.name}</p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="min-h-11 shrink-0 text-sm font-semibold text-dark/70 underline underline-offset-4 hover:text-danger disabled:opacity-60 lg:hidden"
+          >
+            {signOutLabel}
+          </button>
         </div>
       )}
 
-      <nav className="flex flex-col overflow-hidden rounded-sm bg-white dark:bg-white/5">
+      {/* A row to swipe on phones, a list beside the page on large screens. */}
+      <nav
+        ref={nav}
+        aria-label="Account"
+        className="hide-scrollbar relative -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:mt-5 lg:flex-col lg:gap-1 lg:px-0"
+      >
         {NAV_ITEMS.map((item) => {
           const isActive = item.href === "/account" ? pathname === "/account" : pathname.startsWith(item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3.5 border-b border-black/10 px-6 py-5 text-[15px] font-medium transition last:border-b-0 dark:border-white/10 ${
-                isActive ? "bg-primary text-white" : "text-dark hover:bg-background dark:hover:bg-white/10"
+              aria-current={isActive ? "page" : undefined}
+              className={`flex min-h-11 shrink-0 items-center gap-2.5 rounded-full px-4 text-[15px] font-semibold transition lg:min-h-12 lg:gap-3 ${
+                isActive
+                  ? "bg-primary text-background"
+                  : "bg-white text-dark ring-1 ring-inset ring-black/10 hover:text-primary lg:bg-transparent lg:ring-0 lg:hover:bg-primary/8 dark:bg-white/5 dark:ring-white/10 dark:lg:bg-transparent"
               }`}
             >
               <item.icon className="h-5 w-5 shrink-0" />
@@ -91,12 +113,13 @@ export function AccountSidebar() {
         })}
 
         <button
+          type="button"
           onClick={handleSignOut}
           disabled={signingOut}
-          className="flex items-center gap-3.5 px-6 py-5 text-left text-[15px] font-medium text-danger transition hover:bg-danger/5 disabled:opacity-50"
+          className="hidden min-h-12 items-center gap-3 rounded-full px-4 text-left text-[15px] font-semibold text-dark/70 transition hover:text-danger disabled:opacity-60 lg:flex"
         >
           <IconLogout className="h-5 w-5 shrink-0" />
-          {signingOut ? "Signing out..." : "Logout"}
+          {signOutLabel}
         </button>
       </nav>
     </aside>
