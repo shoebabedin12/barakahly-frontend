@@ -1,0 +1,4 @@
+/** Same rule as the API: a Bangladeshi mobile number, typed as 01..., 8801... or +8801..., with or without spaces. */
+export function isBdMobile(raw: string): boolean {
+  return /^(?:880|0)?1[3-9]\d{8}$/.test(raw.replace(/\D/g, ""));
+}

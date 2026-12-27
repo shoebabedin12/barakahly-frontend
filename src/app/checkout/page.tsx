@@ -4,16 +4,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { setPixelUser, trackInitiateCheckout } from "@/lib/tracking";
 import { useAuth } from "@/components/AuthProvider";
 import { useCart } from "@/components/CartProvider";
-import { IconChevronDown } from "@/components/icons";
-import { FloatingInput, FloatingTextarea } from "@/components/FloatingField";
-import { PasswordRequirements, passwordMeetsRequirements } from "@/components/PasswordRequirements";
+import { CheckoutField } from "@/components/CheckoutField";
 import { ApiError } from "@/lib/api";
-import { checkCheckoutPhone, placeOrder, sendCheckoutOtp, verifyCheckoutOtp, initSslcommerzPayment } from "@/lib/checkout";
+import { checkCheckoutPhone, initSslcommerzPayment, placeOrder } from "@/lib/checkout";
 import { getAppliedCoupon, setAppliedCoupon } from "@/lib/coupon";
+import { deliveryTime } from "@/lib/delivery";
+import { isBdMobile } from "@/lib/phone";
 import { getCheckoutOptions } from "@/lib/queries";
+import { setPixelUser, trackInitiateCheckout } from "@/lib/tracking";
 import type { CheckoutOptions } from "@/lib/types";
 
 const PAYMENT_ERROR_MESSAGES: Record<string, string> = {
@@ -22,9 +22,26 @@ const PAYMENT_ERROR_MESSAGES: Record<string, string> = {
   invalid: "Invalid or expired payment session.",
 };
 
+type FieldName = "name" | "phone" | "address" | "zone" | "payment" | "transaction" | "date";
+type FieldErrors = Partial<Record<FieldName, string>>;
+
+/** API field -> form field, so server-side messages land next to the right input. */
+const API_FIELDS: Record<string, FieldName> = {
+  name: "name",
+  phone: "phone",
+  address: "address",
+  shipping_zone_id: "zone",
+  payment_method_id: "payment",
+  transaction_id: "transaction",
+  payment_date: "date",
+};
+
+/** Top to bottom, for scrolling to the first problem. */
+const FIELD_ORDER: FieldName[] = ["name", "phone", "address", "zone", "payment", "transaction", "date"];
+
 export default function CheckoutPage() {
   return (
-    <Suspense fallback={<p className="mx-auto max-w-3xl px-4 py-16 text-center text-dark/60">Loading checkout...</p>}>
+    <Suspense fallback={<p className="mx-auto max-w-3xl px-4 py-16 text-center text-dark/70">Loading checkout...</p>}>
       <CheckoutForm />
     </Suspense>
   );
@@ -36,34 +53,25 @@ function CheckoutForm() {
   const paymentError = PAYMENT_ERROR_MESSAGES[searchParams.get("payment") ?? ""];
   const { cart, loading: cartLoading, refreshCart } = useCart();
   const { customer, loading: authLoading } = useAuth();
-  const authenticated = Boolean(customer);
 
   const [options, setOptions] = useState<CheckoutOptions | null>(null);
-  const [activeStep, setActiveStep] = useState<1 | 2 | 3>(1);
-  const [bagOpen, setBagOpen] = useState(true);
+  const [optionsFailed, setOptionsFailed] = useState(false);
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
-  const [paymentMethodId, setPaymentMethodId] = useState<number | null>(null);
+  // Not preselected: a wrong guess here would charge the wrong delivery fee.
   const [shippingZoneId, setShippingZoneId] = useState<number | null>(null);
+  const [paymentMethodId, setPaymentMethodId] = useState<number | null>(null);
   const [transactionId, setTransactionId] = useState("");
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [password, setPassword] = useState("");
-  const [passwordConfirmation, setPasswordConfirmation] = useState("");
 
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
-  const [verifyToken, setVerifyToken] = useState<string | null>(null);
-  const [otpBusy, setOtpBusy] = useState(false);
-  const [otpMessage, setOtpMessage] = useState<string | null>(null);
-
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [placed, setPlaced] = useState(false);
   // Set when the phone is on the shop's "no cash on delivery" list.
   const [codNotice, setCodNotice] = useState<string | null>(null);
-  const [checkingPhone, setCheckingPhone] = useState(false);
 
   const cartReady = Boolean(cart) && !cartLoading;
   useEffect(() => {
@@ -72,11 +80,14 @@ function CheckoutForm() {
   }, [cartReady]);
 
   useEffect(() => {
-    getCheckoutOptions().then((data) => {
-      setOptions(data);
-      setPaymentMethodId(data.payment_methods[0]?.id ?? null);
-      setShippingZoneId(data.shipping_zones[0]?.id ?? null);
-    });
+    getCheckoutOptions()
+      .then((data) => {
+        // Cash on delivery first: it needs nothing else from the customer.
+        const methods = [...data.payment_methods].sort((a, b) => Number(b.code === "cod") - Number(a.code === "cod"));
+        setOptions({ ...data, payment_methods: methods });
+        setPaymentMethodId(methods[0]?.id ?? null);
+      })
+      .catch(() => setOptionsFailed(true));
   }, []);
 
   useEffect(() => {
@@ -84,156 +95,140 @@ function CheckoutForm() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time prefill from the async-loaded customer, same pattern as AuthProvider's initial auth check
     setName((v) => v || customer.name || "");
     setPhone((v) => v || customer.phone || "");
-    setEmail((v) => v || customer.email || "");
     setAddress((v) => v || customer.address || "");
   }, [customer]);
 
   const coupon = getAppliedCoupon();
   const paymentMethods = (options?.payment_methods ?? []).filter((m) => !codNotice || m.code !== "cod");
-  const selectedPaymentMethod = paymentMethods.find((m) => m.id === paymentMethodId);
-  const selectedShippingZone = options?.shipping_zones.find((z) => z.id === shippingZoneId);
-  const shippingCharge = selectedShippingZone ? Number(selectedShippingZone.charge) : 0;
+  const paymentMethod = paymentMethods.find((m) => m.id === paymentMethodId);
+  const zone = options?.shipping_zones.find((z) => z.id === shippingZoneId);
   const discount = coupon?.discount ?? 0;
-  const total = Math.max(0, (cart?.subtotal ?? 0) - discount) + shippingCharge;
+  const total = Math.max(0, (cart?.subtotal ?? 0) - discount) + (zone ? Number(zone.charge) : 0);
 
-  const step1Complete = Boolean(name && phone && address && (authenticated || verifyToken));
-
-  async function handleSendOtp() {
-    if (!email) {
-      setError("Please enter your email address first.");
-      return;
-    }
-    setOtpBusy(true);
-    setError(null);
-    try {
-      await sendCheckoutOtp(email);
-      setOtpSent(true);
-      setOtpMessage("Verification code sent to your email.");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not send verification code.");
-    } finally {
-      setOtpBusy(false);
-    }
+  function clearError(field: FieldName) {
+    setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
   }
 
-  async function handleVerifyOtp() {
-    if (!otpCode) return;
-    setOtpBusy(true);
-    setError(null);
-    try {
-      const result = await verifyCheckoutOtp(email, otpCode);
-      setVerifyToken(result.verify_token);
-      setOtpMessage("Email verified.");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Invalid or expired code.");
-    } finally {
-      setOtpBusy(false);
-    }
+  function showErrors(next: FieldErrors) {
+    setErrors(next);
+    const first = FIELD_ORDER.find((field) => next[field]);
+    if (!first) return;
+    const el = document.getElementById(`checkout-${first}`);
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
   }
 
-  async function handleContinueStep1() {
-    setError(null);
-    if (!name || !phone || !address) {
-      setError("Please fill in your name, phone, and shipping address.");
-      return;
-    }
-    if (!authenticated && !verifyToken) {
-      setError("Please verify your email address before continuing.");
-      return;
-    }
-    if (!authenticated && !passwordMeetsRequirements(password, passwordConfirmation)) {
-      setError("Please choose a password that meets all the requirements below.");
-      return;
-    }
-    setCheckingPhone(true);
+  /** Applies the shop's phone blocklist. Returns false when the order can't go ahead as chosen. */
+  async function checkPhone(): Promise<boolean> {
     try {
       const check = await checkCheckoutPhone(phone);
       if (!check.can_order) {
-        setError(check.message);
-        return;
+        showErrors({ phone: check.message ?? "We cannot take an order from this number." });
+        return false;
       }
       const notice = check.cash_on_delivery ? null : check.message;
       setCodNotice(notice);
-      // Move off cash on delivery if it was the preselected method.
-      const allowed = (options?.payment_methods ?? []).filter((m) => !notice || m.code !== "cod");
-      if (!allowed.some((m) => m.id === paymentMethodId)) setPaymentMethodId(allowed[0]?.id ?? null);
+      if (notice && paymentMethod?.code === "cod") {
+        // The notice explains why; the customer picks how to pay instead.
+        setPaymentMethodId(null);
+        document.getElementById("checkout-payment")?.scrollIntoView({ block: "center" });
+        return false;
+      }
     } catch {
       // The check is a convenience; placing the order enforces the same rules.
-    } finally {
-      setCheckingPhone(false);
     }
-    setActiveStep(2);
-  }
-
-  function handleContinueStep2() {
-    setError(null);
-    if (!shippingZoneId) {
-      setError("Please select a shipping zone.");
-      return;
-    }
-    setActiveStep(3);
+    return true;
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    if (submitting) return;
+    setFormError(null);
 
-    if (!authenticated && !verifyToken) {
-      setError("Please verify your email address before placing the order.");
-      return;
+    const problems: FieldErrors = {};
+    if (!name.trim()) problems.name = "Enter your name.";
+    if (!isBdMobile(phone)) problems.phone = "Enter an 11-digit mobile number, like 01712345678.";
+    if (!address.trim()) problems.address = "Enter your full delivery address.";
+    if (!shippingZoneId) problems.zone = "Choose your delivery area.";
+    if (!paymentMethod) problems.payment = "Choose how you want to pay.";
+    if (paymentMethod?.requires_transaction_id) {
+      if (!transactionId.trim()) problems.transaction = "Enter the transaction ID from your payment.";
+      if (!paymentDate) problems.date = "Enter the date you paid.";
     }
-    if (!paymentMethodId || !shippingZoneId) {
-      setError("Please select a payment method and shipping zone.");
-      return;
-    }
-    if (selectedPaymentMethod?.requires_transaction_id && (!transactionId || !paymentDate)) {
-      setError("Please enter the Transaction ID and payment date.");
+    if (Object.keys(problems).length > 0) {
+      showErrors(problems);
       return;
     }
 
+    setErrors({});
     setSubmitting(true);
-    // Hashed by /api/meta-events for the Conversions API copy of Purchase.
-    setPixelUser({ email, phone });
     try {
-      const order = await placeOrder({
-        name,
-        phone,
-        email,
-        address,
-        payment_method_id: paymentMethodId,
-        shipping_zone_id: shippingZoneId,
+      if (!(await checkPhone())) return;
+
+      // Hashed by /api/meta-events for the Conversions API copy of Purchase.
+      setPixelUser({ email: customer?.email, phone });
+      const { order, paymentUrl } = await placeOrder({
+        name: name.trim(),
+        phone: phone.trim(),
+        email: customer?.email ?? undefined,
+        address: address.trim(),
+        payment_method_id: paymentMethod!.id,
+        shipping_zone_id: shippingZoneId!,
         coupon_code: coupon?.code,
-        verify_token: verifyToken ?? undefined,
-        transaction_id: selectedPaymentMethod?.requires_transaction_id ? transactionId : undefined,
-        payment_date: selectedPaymentMethod?.requires_transaction_id ? paymentDate : undefined,
-        password: authenticated ? undefined : password,
-        password_confirmation: authenticated ? undefined : passwordConfirmation,
+        transaction_id: paymentMethod!.requires_transaction_id ? transactionId.trim() : undefined,
+        payment_date: paymentMethod!.requires_transaction_id ? paymentDate : undefined,
       });
 
       setAppliedCoupon(null);
-      await refreshCart();
+      setPlaced(true);
 
-      if (selectedPaymentMethod?.code === "sslcommerz") {
-        await initSslcommerzPayment(order.id);
+      if (paymentMethod!.code === "sslcommerz") {
+        if (customer) await initSslcommerzPayment(order.id);
+        else if (paymentUrl) window.location.assign(paymentUrl);
         return;
       }
 
       router.push(`/order-success/${order.id}`);
+      await refreshCart();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not place the order. Please try again.");
+      const fields: FieldErrors = {};
+      if (err instanceof ApiError) {
+        for (const [key, messages] of Object.entries(err.errors ?? {})) {
+          if (API_FIELDS[key]) fields[API_FIELDS[key]] = messages[0];
+        }
+      }
+      if (Object.keys(fields).length > 0) showErrors(fields);
+      else setFormError(err instanceof ApiError ? err.message : "Could not place the order. Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
+  if (optionsFailed) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <p className="text-dark/70">Checkout could not load. Check your connection and try again.</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-4 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-background"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
   if (cartLoading || !options || authLoading) {
-    return <p className="mx-auto max-w-3xl px-4 py-16 text-center text-dark/60">Loading checkout...</p>;
+    return <p className="mx-auto max-w-3xl px-4 py-16 text-center text-dark/70">Loading checkout...</p>;
   }
 
   if (!cart || cart.items.length === 0) {
+    // Right after ordering the cart is empty while the confirmation page opens.
+    if (placed) return <p className="mx-auto max-w-3xl px-4 py-16 text-center text-dark/70">Order placed. Opening your confirmation...</p>;
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <p className="text-dark/60">Your cart is empty.</p>
+        <p className="text-dark/70">Your cart is empty.</p>
         <Link href="/products" className="mt-4 inline-block rounded-full bg-primary px-6 py-3 text-sm font-semibold text-background">
           Continue shopping
         </Link>
@@ -241,337 +236,234 @@ function CheckoutForm() {
     );
   }
 
+  const optionClass = (selected: boolean) =>
+    `flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 px-4 py-3 transition focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${
+      selected ? "border-primary bg-primary/5" : "border-black/12 bg-white hover:border-black/30 dark:border-white/15 dark:bg-white/5"
+    }`;
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      <Link href="/cart" className="mb-4 inline-flex items-center gap-1 text-sm text-dark/50 hover:text-primary">
-        &lsaquo; Checkout
-      </Link>
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
+      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h1 className="text-3xl font-extrabold tracking-tight text-dark sm:text-4xl">Checkout</h1>
+        {!customer && (
+          <p className="text-sm text-dark/70">
+            No account needed. Have one?{" "}
+            <Link href="/login?redirect=/checkout" className="font-semibold text-primary underline underline-offset-4">
+              Sign in
+            </Link>
+          </p>
+        )}
+      </div>
 
       {paymentError && (
-        <div className="mb-6 rounded-lg bg-danger/15 p-3 text-sm font-medium text-danger">{paymentError}</div>
+        <div role="alert" className="mb-6 rounded-xl bg-danger/15 p-4 text-sm font-medium text-danger">
+          {paymentError}
+        </div>
       )}
 
-      <form onSubmit={handleSubmit} className="grid gap-8 lg:grid-cols-3">
-        <div className="flex flex-col gap-4 lg:col-span-2">
-          {/* Step 1: Shipping Details */}
-          <div className="overflow-hidden rounded-xl border border-black/10 dark:border-white/10">
-            <button
-              type="button"
-              onClick={() => setActiveStep(1)}
-              className="flex w-full items-center gap-3 p-4 text-left"
-            >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                  activeStep === 1 ? "bg-primary text-background" : "bg-black/10 text-dark/60 dark:bg-white/10"
-                }`}
-              >
-                1
-              </span>
-              <span className="font-semibold text-dark">Shipping Details</span>
-              {step1Complete && activeStep !== 1 && (
-                <span className="ml-auto text-sm font-medium text-primary">Edit</span>
-              )}
-            </button>
+      <form onSubmit={handleSubmit} noValidate className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-12">
+        <div className="flex flex-col gap-9">
+          <section aria-labelledby="delivery-heading">
+            <h2 id="delivery-heading" className="text-xl font-bold text-dark">
+              Where should we deliver?
+            </h2>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <CheckoutField
+                id="checkout-name"
+                label="Full name"
+                autoComplete="name"
+                maxLength={255}
+                value={name}
+                error={errors.name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  clearError("name");
+                }}
+              />
+              <CheckoutField
+                id="checkout-phone"
+                label="Mobile number"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                maxLength={20}
+                placeholder="01XXXXXXXXX"
+                value={phone}
+                error={errors.phone}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  setCodNotice(null);
+                  clearError("phone");
+                }}
+              />
+              <CheckoutField
+                multiline
+                id="checkout-address"
+                label="Full address"
+                rows={3}
+                autoComplete="street-address"
+                placeholder="House, road, area, thana, district"
+                value={address}
+                error={errors.address}
+                className="sm:col-span-2"
+                onChange={(e) => {
+                  setAddress(e.target.value);
+                  clearError("address");
+                }}
+              />
+            </div>
+          </section>
 
-            {activeStep === 1 && (
-              <div className="border-t border-black/10 p-4 dark:border-white/10">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <FloatingInput label="Full name" required value={name} onChange={(e) => setName(e.target.value)} />
-
-                  <FloatingInput label="Phone" required value={phone} onChange={(e) => setPhone(e.target.value)} />
-
-                  <div className="col-span-full flex gap-2">
-                    <FloatingInput
-                      label="Email"
-                      type="email"
-                      required
-                      disabled={otpSent}
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="flex-1"
-                    />
-                    {!authenticated && !verifyToken && (
-                      <button
-                        type="button"
-                        onClick={handleSendOtp}
-                        disabled={otpBusy || otpSent}
-                        className="shrink-0 rounded-lg border border-primary px-3 text-sm font-semibold text-primary disabled:opacity-50"
-                      >
-                        {otpSent ? "Code sent" : "Send code"}
-                      </button>
-                    )}
-                  </div>
-
-                  {!authenticated && otpSent && !verifyToken && (
-                    <div className="col-span-full flex gap-2">
-                      <FloatingInput
-                        label="Verification code"
-                        value={otpCode}
-                        onChange={(e) => setOtpCode(e.target.value)}
-                        className="flex-1"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleVerifyOtp}
-                        disabled={otpBusy}
-                        className="shrink-0 rounded-lg bg-primary px-3 text-sm font-semibold text-background disabled:opacity-50"
-                      >
-                        Verify
-                      </button>
-                    </div>
-                  )}
-
-                  {!authenticated && otpMessage && <p className="col-span-full text-sm text-success">{otpMessage}</p>}
-
-                  <FloatingTextarea
-                    label="Shipping address"
-                    required
-                    rows={3}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    className="col-span-full"
+          <fieldset id="checkout-zone" tabIndex={-1} className="focus:outline-none">
+            <legend className="text-xl font-bold text-dark">Delivery area</legend>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {options.shipping_zones.map((item) => (
+                <label key={item.id} className={optionClass(shippingZoneId === item.id)}>
+                  <input
+                    type="radio"
+                    name="shipping_zone"
+                    className="h-5 w-5 shrink-0 accent-primary focus:outline-none"
+                    checked={shippingZoneId === item.id}
+                    onChange={() => {
+                      setShippingZoneId(item.id);
+                      clearError("zone");
+                    }}
                   />
+                  <span className="flex-1">
+                    <span className="block font-semibold text-dark">{item.name}</span>
+                    <span className="block text-sm text-dark/70">{deliveryTime(item.name)}</span>
+                  </span>
+                  <span className="font-bold text-dark">{Number(item.charge).toFixed(0)} &#2547;</span>
+                </label>
+              ))}
+            </div>
+            {errors.zone && <p className="mt-2 text-sm font-medium text-danger">{errors.zone}</p>}
+          </fieldset>
 
-                  {!authenticated && (
-                    <>
-                      <FloatingInput
-                        label="Password"
-                        type="password"
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                      />
-                      <FloatingInput
-                        label="Confirm password"
-                        type="password"
-                        required
-                        value={passwordConfirmation}
-                        onChange={(e) => setPasswordConfirmation(e.target.value)}
-                      />
+          <fieldset id="checkout-payment" tabIndex={-1} className="focus:outline-none">
+            <legend className="text-xl font-bold text-dark">Payment</legend>
+            {codNotice && (
+              <p role="alert" className="mt-4 rounded-xl bg-secondary/20 p-4 text-sm font-medium text-dark">
+                {codNotice}
+              </p>
+            )}
+            <div className="mt-4 flex flex-col gap-3">
+              {paymentMethods.map((method) => (
+                <label key={method.id} className={optionClass(paymentMethodId === method.id)}>
+                  <input
+                    type="radio"
+                    name="payment_method"
+                    className="h-5 w-5 shrink-0 accent-primary focus:outline-none"
+                    checked={paymentMethodId === method.id}
+                    onChange={() => {
+                      setPaymentMethodId(method.id);
+                      clearError("payment");
+                    }}
+                  />
+                  <span>
+                    <span className="block font-semibold text-dark">{method.name}</span>
+                    {method.instructions && (method.code === "cod" || paymentMethodId === method.id) && (
+                      <span className="block text-sm text-dark/70">{method.instructions}</span>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </div>
+            {errors.payment && <p className="mt-2 text-sm font-medium text-danger">{errors.payment}</p>}
 
-                      {password.length > 0 && (
-                        <div className="col-span-full">
-                          <PasswordRequirements password={password} confirmation={passwordConfirmation} />
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                {error && <p className="mt-3 text-sm text-danger">{error}</p>}
-
-                <button
-                  type="button"
-                  onClick={handleContinueStep1}
-                  disabled={checkingPhone}
-                  className="mt-4 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-background disabled:opacity-50"
-                >
-                  {checkingPhone ? "Checking..." : "Continue"}
-                </button>
+            {paymentMethod?.requires_transaction_id && (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <CheckoutField
+                  id="checkout-transaction"
+                  label="Transaction ID"
+                  autoComplete="off"
+                  maxLength={100}
+                  value={transactionId}
+                  error={errors.transaction}
+                  onChange={(e) => {
+                    setTransactionId(e.target.value);
+                    clearError("transaction");
+                  }}
+                />
+                <CheckoutField
+                  id="checkout-date"
+                  label="Payment date"
+                  type="date"
+                  max={new Date().toISOString().slice(0, 10)}
+                  value={paymentDate}
+                  error={errors.date}
+                  onChange={(e) => {
+                    setPaymentDate(e.target.value);
+                    clearError("date");
+                  }}
+                />
               </div>
             )}
-
-            {activeStep !== 1 && step1Complete && (
-              <div className="border-t border-black/10 p-4 text-sm text-dark/60 dark:border-white/10">
-                <p className="font-medium text-dark">
-                  {name} &middot; {phone}
-                </p>
-                <p>{address}</p>
-              </div>
-            )}
-          </div>
-
-          {/* Step 2: Shipping Method */}
-          <div className="overflow-hidden rounded-xl border border-black/10 dark:border-white/10">
-            <button
-              type="button"
-              onClick={() => step1Complete && setActiveStep(2)}
-              disabled={!step1Complete}
-              className="flex w-full items-center gap-3 p-4 text-left disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                  activeStep === 2 ? "bg-primary text-background" : "bg-black/10 text-dark/60 dark:bg-white/10"
-                }`}
-              >
-                2
-              </span>
-              <span className="font-semibold text-dark">Shipping Method</span>
-              {step1Complete && shippingZoneId && activeStep !== 2 && (
-                <span className="ml-auto text-sm font-medium text-primary">Edit</span>
-              )}
-            </button>
-
-            {activeStep === 2 && (
-              <div className="border-t border-black/10 p-4 dark:border-white/10">
-                <div className="flex flex-wrap gap-2">
-                  {options.shipping_zones.map((zone) => (
-                    <button
-                      type="button"
-                      key={zone.id}
-                      onClick={() => setShippingZoneId(zone.id)}
-                      className={`rounded-full border px-4 py-2 text-sm ${
-                        shippingZoneId === zone.id
-                          ? "border-primary bg-primary text-background"
-                          : "border-black/15 dark:border-white/20"
-                      }`}
-                    >
-                      {zone.name} &middot; {zone.charge} &#2547;
-                    </button>
-                  ))}
-                </div>
-
-                {error && <p className="mt-3 text-sm text-danger">{error}</p>}
-
-                <button
-                  type="button"
-                  onClick={handleContinueStep2}
-                  className="mt-4 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-background"
-                >
-                  Continue
-                </button>
-              </div>
-            )}
-
-            {activeStep !== 2 && shippingZoneId && selectedShippingZone && (
-              <div className="border-t border-black/10 p-4 text-sm text-dark/60 dark:border-white/10">
-                {selectedShippingZone.name} &middot; {selectedShippingZone.charge} &#2547;
-              </div>
-            )}
-          </div>
-
-          {/* Step 3: Payment Method */}
-          <div className="overflow-hidden rounded-xl border border-black/10 dark:border-white/10">
-            <button
-              type="button"
-              onClick={() => step1Complete && shippingZoneId && setActiveStep(3)}
-              disabled={!step1Complete || !shippingZoneId}
-              className="flex w-full items-center gap-3 p-4 text-left disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                  activeStep === 3 ? "bg-primary text-background" : "bg-black/10 text-dark/60 dark:bg-white/10"
-                }`}
-              >
-                3
-              </span>
-              <span className="font-semibold text-dark">Payment Method</span>
-            </button>
-
-            {activeStep === 3 && (
-              <div className="border-t border-black/10 p-4 dark:border-white/10">
-                {codNotice && (
-                  <p className="mb-3 rounded-lg bg-secondary/15 p-3 text-sm text-dark">{codNotice}</p>
-                )}
-                <div className="flex flex-col gap-2">
-                  {paymentMethods.map((method) => (
-                    <label
-                      key={method.id}
-                      className={`flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-sm ${
-                        paymentMethodId === method.id ? "border-primary" : "border-black/15 dark:border-white/20"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 font-medium">
-                        <input
-                          type="radio"
-                          name="payment_method"
-                          checked={paymentMethodId === method.id}
-                          onChange={() => setPaymentMethodId(method.id)}
-                        />
-                        {method.name}
-                      </span>
-                      {method.instructions && <span className="text-dark/60">{method.instructions}</span>}
-                    </label>
-                  ))}
-                </div>
-
-                {selectedPaymentMethod?.requires_transaction_id && (
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <FloatingInput
-                      label="Transaction ID"
-                      required
-                      value={transactionId}
-                      onChange={(e) => setTransactionId(e.target.value)}
-                    />
-                    <FloatingInput
-                      label="Payment Date"
-                      type="date"
-                      required
-                      value={paymentDate}
-                      onChange={(e) => setPaymentDate(e.target.value)}
-                      max={new Date().toISOString().slice(0, 10)}
-                    />
-                  </div>
-                )}
-
-                {error && <p className="mt-3 text-sm text-danger">{error}</p>}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="mt-4 w-full rounded-full bg-primary px-6 py-3 text-sm font-semibold text-background disabled:opacity-50"
-                >
-                  {submitting ? "Placing order..." : "Place order"}
-                </button>
-              </div>
-            )}
-          </div>
+          </fieldset>
         </div>
 
-        <div className="lg:col-span-1">
-          <div className="sticky-below-header hide-scrollbar flex flex-col gap-4">
-            <div className="rounded-xl border border-black/10 p-4 text-sm dark:border-white/10">
-              <h2 className="mb-3 font-semibold text-dark">Order Summary</h2>
-              <div className="flex items-center justify-between">
-                <span>Subtotal</span>
-                <span>{cart.subtotal.toFixed(0)} &#2547;</span>
-              </div>
-              {discount > 0 && (
-                <div className="mt-1 flex items-center justify-between text-success">
-                  <span>Discount</span>
-                  <span>-{discount.toFixed(0)} &#2547;</span>
+        <section
+          aria-labelledby="summary-heading"
+          className="rounded-3xl bg-white p-5 ring-1 ring-black/8 sm:p-6 lg:sticky lg:top-[calc(var(--header-h,9.5rem)+1rem)] dark:bg-elevated dark:ring-white/10"
+        >
+          <h2 id="summary-heading" className="text-xl font-bold text-dark">
+            Your order
+          </h2>
+          <ul className="mt-4 flex max-h-72 flex-col gap-4 overflow-y-auto">
+            {cart.items.map((item) => (
+              <li key={item.id} className="flex gap-3">
+                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-black/5 dark:bg-white/5">
+                  {item.image && <Image src={item.image} alt="" fill sizes="64px" className="object-cover" />}
                 </div>
-              )}
-              <div className="mt-1 flex items-center justify-between">
-                <span>Shipping</span>
-                <span>{shippingCharge.toFixed(0)} &#2547;</span>
-              </div>
-              <div className="mt-2 flex items-center justify-between border-t border-black/10 pt-2 text-base font-semibold dark:border-white/10">
-                <span>Total</span>
-                <span>{total.toFixed(0)} &#2547;</span>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-black/10 dark:border-white/10">
-              <button
-                type="button"
-                onClick={() => setBagOpen((v) => !v)}
-                className="flex w-full items-center justify-between p-4 text-sm font-semibold text-dark"
-              >
-                Your Bag ({cart.count})
-                <IconChevronDown className={`h-4 w-4 transition-transform ${bagOpen ? "rotate-180" : ""}`} />
-              </button>
-
-              {bagOpen && (
-                <div className="flex max-h-80 flex-col gap-3 overflow-y-auto border-t border-black/10 p-4 dark:border-white/10">
-                  {cart.items.map((item) => (
-                    <div key={item.id} className="flex gap-3">
-                      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-black/5 dark:bg-white/5">
-                        {item.image && <Image src={item.image} alt={item.name} fill className="object-cover" />}
-                      </div>
-                      <div className="flex-1 text-sm">
-                        <p className="line-clamp-1 font-medium text-dark">{item.name}</p>
-                        <p className="text-xs text-dark/40">{item.sku}</p>
-                        <p className="text-xs text-dark/60">Qty: {item.quantity}</p>
-                      </div>
-                      <p className="shrink-0 text-sm font-semibold text-primary">{item.subtotal.toFixed(0)} &#2547;</p>
-                    </div>
-                  ))}
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="line-clamp-2 font-medium text-dark">{item.name}</p>
+                  <p className="mt-0.5 text-dark/70">
+                    {[item.variant_color, item.variant_size, `Qty ${item.quantity}`].filter(Boolean).join(", ")}
+                  </p>
                 </div>
-              )}
+                <p className="shrink-0 text-sm font-bold text-dark">{item.subtotal.toFixed(0)} &#2547;</p>
+              </li>
+            ))}
+          </ul>
+
+          <dl className="mt-5 space-y-2 border-t border-black/10 pt-4 text-sm text-dark dark:border-white/10">
+            <div className="flex justify-between">
+              <dt>Subtotal</dt>
+              <dd>{cart.subtotal.toFixed(0)} &#2547;</dd>
             </div>
-          </div>
-        </div>
+            {discount > 0 && (
+              <div className="flex justify-between font-medium text-success">
+                <dt>Discount</dt>
+                <dd>-{discount.toFixed(0)} &#2547;</dd>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <dt>Delivery</dt>
+              <dd>{zone ? <>{Number(zone.charge).toFixed(0)} &#2547;</> : "Choose your area"}</dd>
+            </div>
+            <div className="flex items-baseline justify-between pt-2 text-base font-bold">
+              <dt>Total</dt>
+              <dd className="text-2xl font-extrabold text-primary">{total.toFixed(0)} &#2547;</dd>
+            </div>
+          </dl>
+
+          {formError && (
+            <p role="alert" className="mt-4 rounded-xl bg-danger/10 p-3 text-sm font-medium text-danger">
+              {formError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="mt-5 min-h-14 w-full rounded-full bg-primary px-6 text-lg font-bold text-background transition hover:opacity-90 disabled:opacity-60"
+          >
+            {submitting ? "Placing order..." : "Place order"}
+          </button>
+          {paymentMethod?.code === "cod" && (
+            <p className="mt-3 text-center text-sm text-dark/70">You pay when the parcel reaches you.</p>
+          )}
+        </section>
       </form>
     </div>
   );
