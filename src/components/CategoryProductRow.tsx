@@ -3,24 +3,18 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { CarouselArrows, CarouselDots } from "./CarouselControls";
-import { SimpleProductCard } from "./SimpleProductCard";
+import { ProductCard } from "./ProductCard";
 import { useScrollPager } from "./useScrollPager";
-import { IconChevronDown } from "./icons";
 import type { ProductListItem } from "@/lib/types";
 
 export function CategoryProductRow({
   title,
   viewAllHref,
   products,
-  firstItemBadge,
 }: {
   title: string;
   viewAllHref: string;
   products: ProductListItem[];
-  /** Label shown on the first product's card only (e.g. "New Arrival").
-   * A plain string, not a function - this component is a Client Component
-   * and page.tsx (a Server Component) can't pass it a function prop. */
-  firstItemBadge?: string;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const pager = useScrollPager(rowRef, products.length);
@@ -28,29 +22,21 @@ export function CategoryProductRow({
   if (products.length === 0) return null;
 
   return (
-    <section className="mx-auto max-w-[100rem] px-3 py-6">
-      <div data-reveal className="mb-4 flex items-end justify-between border-b border-black/10 pb-3 dark:border-white/10">
-        <div>
-          <h2 className="text-xl font-bold text-dark">{title}</h2>
-          <span className="mt-1 block h-0.5 w-8 bg-secondary" />
-        </div>
-        <Link
-          href={viewAllHref}
-          className="flex shrink-0 items-center gap-1 text-xs font-semibold uppercase tracking-wide text-primary hover:underline"
-        >
-          View All Items
-          <IconChevronDown className="h-3.5 w-3.5 -rotate-90" />
+    <section className="mx-auto max-w-[100rem] px-3 py-6 sm:px-5">
+      <div className="mb-4 flex items-baseline justify-between gap-4">
+        <h2 className="text-2xl font-extrabold tracking-tight text-dark sm:text-3xl">{title}</h2>
+        <Link href={viewAllHref} className="shrink-0 py-2 text-sm font-semibold text-primary underline underline-offset-4">
+          See all
         </Link>
       </div>
 
       <div className="relative">
         <div
           ref={rowRef}
-          data-reveal-stagger
-          className="hide-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth pb-1 pt-1 [&>*]:snap-start"
+          className="hide-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth p-px pb-2 sm:gap-4 [&>*]:snap-start"
         >
-          {products.map((product, index) => (
-            <SimpleProductCard key={product.id} product={product} badge={index === 0 ? firstItemBadge : undefined} />
+          {products.map((product) => (
+            <ProductCard key={product.id} product={product} className="w-44 shrink-0 sm:w-60 xl:w-72" />
           ))}
         </div>
 
@@ -60,7 +46,7 @@ export function CategoryProductRow({
           canNext={pager.canNext}
           onPrev={pager.prev}
           onNext={pager.next}
-          top="top-[40%]"
+          top="top-[30%]"
         />
       </div>
 

@@ -8,6 +8,7 @@ import { useQuickView } from "./QuickViewProvider";
 import { useCart } from "./CartProvider";
 import { addToCart } from "@/lib/cart";
 import { ApiError } from "@/lib/api";
+import { LOW_STOCK, variantPricing } from "@/lib/pricing";
 import { getProduct } from "@/lib/queries";
 import type { ProductDetail } from "@/lib/types";
 import { IconXMark } from "./icons";
@@ -44,8 +45,10 @@ export function QuickViewDrawer() {
       .then((data) => {
         if (cancelled || !data) return;
         setProduct(data);
-        setColorId(data.colors[0]?.id ?? null);
-        setSizeId(data.sizes[0]?.id ?? null);
+        // Start on an option that can actually be bought, when there is one.
+        const firstVariant = data.variants.find((variant) => variant.stock > 0);
+        setColorId(firstVariant?.color_id ?? data.colors[0]?.id ?? null);
+        setSizeId(firstVariant?.size_id ?? data.sizes[0]?.id ?? null);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -86,8 +89,9 @@ export function QuickViewDrawer() {
     );
   }, [product, hasVariants, colorId, sizeId]);
 
-  const price = selectedVariant?.price ?? product?.discount_price ?? product?.price ?? 0;
-  const originalPrice = selectedVariant?.price ? null : product?.discount_price ? product.price : null;
+  const { price, was: originalPrice } = product
+    ? variantPricing(product, selectedVariant)
+    : { price: 0, was: null };
   const stock = product ? (hasVariants ? selectedVariant?.stock ?? 0 : product.stock) : 0;
   const canAddToCart = product ? (hasVariants ? selectedVariant !== null && stock > 0 : stock > 0) : false;
 
@@ -125,8 +129,8 @@ export function QuickViewDrawer() {
         role="dialog"
         aria-modal="true"
         aria-label="Quick view"
-        className={`fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col overflow-y-auto bg-white shadow-2xl transition-transform duration-300 dark:bg-elevated ${
-          isOpen ? "translate-x-0" : "translate-x-full"
+        className={`fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col overflow-y-auto bg-white transition-transform duration-300 dark:bg-elevated ${
+          isOpen ? "translate-x-0 shadow-2xl" : "translate-x-full"
         }`}
       >
         <div className="flex items-center justify-between border-b border-black/10 px-5 py-4 dark:border-white/10">
@@ -227,7 +231,7 @@ export function QuickViewDrawer() {
                     {hasVariants && !selectedVariant ? "Please select the available options." : "Out of stock."}
                   </p>
                 ) : (
-                  <p className="mb-3 text-sm text-dark/60">{stock} in stock</p>
+                  <p className="mb-3 text-sm text-dark/70">{stock <= LOW_STOCK ? `Only ${stock} left in stock` : "In stock"}</p>
                 )}
 
                 <div className="flex items-center gap-3">

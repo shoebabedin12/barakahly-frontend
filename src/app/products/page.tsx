@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { CategoryLandingStory, CategoryLandingTop } from "@/components/CategoryLanding";
-import { SimpleProductCard } from "@/components/SimpleProductCard";
+import { ProductCard } from "@/components/ProductCard";
 import { ProductFilters, ProductSortDropdown } from "@/components/ProductFilters";
 import { IconChevronDown } from "@/components/icons";
+import { shareImage } from "@/lib/seo";
 import { getBrands, getCategories, getCategoryLanding, getProducts } from "@/lib/queries";
 
 interface ProductsPageProps {
@@ -15,6 +17,29 @@ interface ProductsPageProps {
     sort?: string;
     page?: string;
   }>;
+}
+
+export async function generateMetadata({ searchParams }: ProductsPageProps): Promise<Metadata> {
+  const { category: slug, search } = await searchParams;
+  if (search) return { title: `Search: ${search}`, robots: { index: false } };
+  const category = slug
+    ? (await getCategories().catch(() => []))
+        .flatMap((item) => [item, ...(item.children ?? [])])
+        .find((item) => item.slug === slug)
+    : undefined;
+  const title = category?.name ?? "All products";
+  const url = category ? `/products?category=${category.slug}` : "/products";
+  return {
+    title,
+    alternates: { canonical: url },
+    openGraph: {
+      siteName: "Barakahly",
+      type: "website",
+      title,
+      url,
+      images: category?.cover_image ? [shareImage(category.cover_image)] : undefined,
+    },
+  };
 }
 
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
@@ -113,7 +138,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
           ) : (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {result.data.map((product) => (
-                <SimpleProductCard key={product.id} product={product} fixedWidth={false} />
+                <ProductCard key={product.id} product={product} />
               ))}
             </div>
           )}

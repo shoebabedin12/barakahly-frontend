@@ -46,11 +46,11 @@ export default function AccountWishlistPage() {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {products.map((product) => (
             <div key={product.id} className="relative">
-              <ProductCard product={product} />
+              <ProductCard product={product} showWishlist={false} />
               <button
                 onClick={() => handleRemove(product.id)}
                 disabled={busyId === product.id}
-                className="absolute right-2 top-2 rounded-full bg-white/90 p-1.5 text-danger shadow disabled:opacity-50 dark:bg-black/60"
+                className="absolute right-2 top-2 z-10 rounded-full bg-white/90 p-1.5 text-danger shadow disabled:opacity-50 dark:bg-black/60"
                 aria-label="Remove from wishlist"
               >
                 <IconHeart className="h-4 w-4" />

@@ -12,7 +12,7 @@ function BannerOverlay({ banner, first }: { banner: Banner; first: boolean }) {
   if (!banner.subtitle && !banner.button_text) return null;
   const Heading = first ? "h1" : "h2";
   return (
-    <div className="absolute inset-0 flex flex-col justify-center gap-2 bg-gradient-to-r from-black/55 via-black/20 to-transparent p-8 text-white sm:p-14">
+    <div className="absolute inset-0 hidden flex-col justify-center sm:flex gap-2 bg-gradient-to-r from-black/55 via-black/20 to-transparent p-8 text-white sm:p-14">
       {banner.title && <Heading className="max-w-lg text-2xl font-bold sm:text-4xl">{banner.title}</Heading>}
       {banner.subtitle && <p className="max-w-md text-sm text-white/85 sm:text-base">{banner.subtitle}</p>}
       {banner.button_text && (
@@ -41,6 +41,7 @@ export function HeroSlider({ banners }: { banners: Banner[] }) {
   }, [index, paused, count, go]);
 
   if (count === 0) return null;
+  const current = banners[index];
 
   return (
     <div
@@ -58,7 +59,7 @@ export function HeroSlider({ banners }: { banners: Banner[] }) {
       }}
       aria-roledescription="carousel"
     >
-      <div className="relative aspect-16/6 w-full overflow-hidden rounded-2xl bg-primary">
+      <div className="relative aspect-16/6 w-full overflow-hidden bg-primary sm:rounded-2xl">
         {banners.map((banner, i) => (
           <Link
             key={banner.id}
@@ -81,6 +82,19 @@ export function HeroSlider({ banners }: { banners: Banner[] }) {
           </Link>
         ))}
       </div>
+
+      {/* Banner artwork carries its own text, which is too small to read on a phone: repeat it as real text. */}
+      <Link
+        href={current.button_link || "/products"}
+        className="flex min-h-18 items-center justify-between gap-4 bg-[#0B3D2E] px-4 py-3 text-white sm:hidden"
+      >
+        <span className="line-clamp-2 text-base font-bold leading-snug">
+          {current.title && current.title.toLowerCase() !== "barakahly" ? current.title : "Quality for your home and family"}
+        </span>
+        <span className="shrink-0 rounded-full bg-[#D9AE55] px-5 py-2.5 text-sm font-bold text-[#1B1B1B]">
+          {current.button_text || "Shop now"}
+        </span>
+      </Link>
 
       {count > 1 && (
         <>

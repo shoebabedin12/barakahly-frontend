@@ -6,28 +6,33 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ProductListItem } from "@/lib/types";
 import { isAuthenticated } from "@/lib/auth";
-import { useQuickView } from "./QuickViewProvider";
+import { LOW_STOCK, pricing } from "@/lib/pricing";
 import { toggleWishlist } from "@/lib/wishlist";
-import { IconChevronDown, IconHeart, IconShoppingBag } from "./icons";
+import { IconHeart, IconShoppingBag } from "./icons";
+import { useCardCart } from "./useCardCart";
 
-export function ProductCard({ product }: { product: ProductListItem }) {
+/** The one product card, used in every grid and row. Pass a width in `className` for scrolling rows. */
+export function ProductCard({
+  product,
+  className = "",
+  showWishlist = true,
+}: {
+  product: ProductListItem;
+  className?: string;
+  showWishlist?: boolean;
+}) {
   const router = useRouter();
-  const { openQuickView } = useQuickView();
-  const hasDiscount = product.discount_price !== null && product.discount_price < product.price;
-  const discountPct = hasDiscount ? Math.round((1 - product.discount_price! / product.price) * 100) : 0;
+  const { add, busy } = useCardCart(product);
+  const { price, was, discountPct } = pricing(product);
 
   const [wishlisted, setWishlisted] = useState(false);
   const [wishlistBusy, setWishlistBusy] = useState(false);
 
-  async function handleWishlistClick(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-
+  async function handleWishlistClick() {
     if (!isAuthenticated()) {
       router.push("/login");
       return;
     }
-
     setWishlistBusy(true);
     try {
       const res = await toggleWishlist(product.id);
@@ -37,99 +42,81 @@ export function ProductCard({ product }: { product: ProductListItem }) {
     }
   }
 
-  function handleQuickViewClick(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    openQuickView(product.slug);
-  }
-
   return (
-    <Link
-      href={`/products/${product.slug}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-black/10 bg-white transition hover:shadow-lg dark:border-white/10 dark:bg-white/5"
+    <article
+      className={`group relative flex flex-col overflow-hidden rounded-2xl bg-white text-dark ring-1 ring-black/8 transition-shadow hover:shadow-lg dark:bg-elevated dark:ring-white/10 ${className}`}
     >
-      <div className="relative aspect-4/5 w-full overflow-hidden bg-black/5 dark:bg-white/5">
-        {product.image ? (
+      <div className="relative aspect-square w-full overflow-hidden bg-black/5 dark:bg-white/5">
+        {product.image && (
           <Image
             src={product.image}
-            alt={product.name}
+            alt=""
             fill
-            sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
-            className="object-cover transition duration-300 group-hover:scale-105"
+            sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
+            className={`object-cover ${product.in_stock ? "" : "opacity-50 grayscale"}`}
           />
-        ) : null}
+        )}
 
-        <button
-          type="button"
-          onClick={handleWishlistClick}
-          disabled={wishlistBusy}
-          aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
-          className={`absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full shadow transition disabled:opacity-50 ${
-            wishlisted ? "bg-danger text-white" : "bg-white/90 text-dark hover:text-danger dark:bg-black/60"
-          }`}
-        >
-          <IconHeart className="h-4 w-4" />
-        </button>
-
-        {hasDiscount && (
-          <span className="absolute right-2 top-2 rounded-full bg-danger px-2.5 py-1 text-xs font-semibold text-white">
-            {discountPct}% OFF
+        {discountPct > 0 && product.in_stock && (
+          <span className="absolute left-0 top-3 rounded-r-full bg-[#C81E1E] py-1 pl-2.5 pr-3 text-sm font-extrabold text-white">
+            {discountPct}% off
           </span>
         )}
 
-        {product.in_stock ? (
-          <div className="absolute inset-x-2 bottom-2 flex items-center gap-2.5 rounded-xl bg-white/95 p-1.5 pr-3 shadow-lg backdrop-blur dark:bg-elevated/90">
-            <button
-              type="button"
-              onClick={handleQuickViewClick}
-              aria-label="Quick view"
-              className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-background shadow-md transition hover:scale-110 hover:shadow-lg active:scale-95"
-            >
-              <IconShoppingBag className="h-4.5 w-4.5" />
-              <span className="absolute -right-1 -top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-danger text-white ring-2 ring-white dark:ring-elevated">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} className="h-2.5 w-2.5">
-                  <path strokeLinecap="round" d="M12 5v14M5 12h14" />
-                </svg>
-              </span>
-            </button>
-            <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-dark/70">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
-              In Stock
-            </span>
-          </div>
-        ) : (
-          <div className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-1.5 rounded-xl bg-white/95 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-dark/70 shadow-lg backdrop-blur dark:bg-elevated/90">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />
-            Out of Stock
-          </div>
+        {showWishlist && (
+          <button
+            type="button"
+            onClick={handleWishlistClick}
+            disabled={wishlistBusy}
+            aria-label={wishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
+            className={`absolute right-2 top-2 z-10 flex h-9 w-9 items-center justify-center rounded-full transition disabled:opacity-50 ${
+              wishlisted ? "bg-[#C81E1E] text-white" : "bg-white/90 text-[#1B1B1B] hover:text-[#C81E1E]"
+            }`}
+          >
+            <IconHeart className="h-4.5 w-4.5" />
+          </button>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-1 p-3">
-        <div className="flex items-start justify-between gap-2">
-          <p className="line-clamp-2 text-sm font-semibold text-dark">{product.name}</p>
-          <span className="shrink-0 text-xs text-dark/40">{product.sku}</span>
-        </div>
+      <div className="flex flex-1 flex-col p-3 sm:p-4">
+        <h3 className="line-clamp-2 min-h-[2.75em] text-sm font-medium leading-snug sm:text-[15px]">
+          {/* The link covers the whole card; the buttons sit above it. */}
+          <Link href={`/products/${product.slug}`} className="after:absolute after:inset-0">
+            {product.name}
+          </Link>
+        </h3>
 
-        {product.colors_count > 1 && (
-          <p className="flex items-center gap-1 text-xs text-dark/40">
-            {product.colors_count} colors
-            <IconChevronDown className="h-3 w-3" />
+        {product.reviews_count > 0 && (
+          <p className="mt-1 text-xs text-dark/70">
+            <span className="text-secondary">&#9733;</span> {product.average_rating.toFixed(1)} ({product.reviews_count})
           </p>
         )}
 
-        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-          <span className="font-bold text-dark">
-            {(hasDiscount ? product.discount_price! : product.price).toFixed(0)} &#2547;
-          </span>
-          {hasDiscount && (
-            <>
-              <span className="text-xs text-dark/40 line-through">{product.price.toFixed(0)} &#2547;</span>
-              <span className="text-xs font-semibold text-danger">{discountPct}% OFF</span>
-            </>
-          )}
+        <div className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-2">
+          <span className="text-lg font-extrabold text-primary sm:text-xl">{price.toFixed(0)} &#2547;</span>
+          {was && <span className="text-sm text-dark/60 line-through">{was.toFixed(0)} &#2547;</span>}
         </div>
+
+        {product.in_stock && product.stock <= LOW_STOCK && (
+          <p className="mt-0.5 text-xs font-semibold text-danger">Only {product.stock} left</p>
+        )}
+
+        {product.in_stock ? (
+          <button
+            type="button"
+            onClick={() => add("cart")}
+            disabled={busy}
+            className="relative z-10 mt-3 flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-primary/8 px-2 text-sm font-bold text-primary transition hover:bg-primary hover:text-background disabled:opacity-60 dark:bg-white/10 dark:text-dark"
+          >
+            <IconShoppingBag className="h-4 w-4 shrink-0" />
+            {busy ? "Adding..." : product.has_variants ? "Choose options" : "Add to cart"}
+          </button>
+        ) : (
+          <p className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-black/5 text-sm font-medium text-dark/70 dark:bg-white/5">
+            Out of stock
+          </p>
+        )}
       </div>
-    </Link>
+    </article>
   );
 }

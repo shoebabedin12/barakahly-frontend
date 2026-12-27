@@ -74,7 +74,7 @@ export function SearchBox({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => results && setOpen(true)}
-              placeholder="Search in..."
+              placeholder="Search products"
               className="w-full bg-transparent py-2.5 pl-5 pr-2 text-sm text-dark placeholder:text-dark/40 focus:outline-none"
             />
             {query && (

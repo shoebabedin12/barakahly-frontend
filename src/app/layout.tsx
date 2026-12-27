@@ -13,7 +13,8 @@ import { TrackingScripts } from "@/components/TrackingScripts";
 import { FloatingChat } from "@/components/FloatingChat";
 import { QuickViewDrawer } from "@/components/QuickViewDrawer";
 import { QuickViewProvider } from "@/components/QuickViewProvider";
-import { getCategories, getSettings } from "@/lib/queries";
+import { getCategories, getHome, getSettings } from "@/lib/queries";
+import { shareImage, SITE_URL } from "@/lib/seo";
 
 // Every page reads live catalog data (prices, stock, settings) from the API,
 // so render per request instead of freezing a build-time snapshot. Server-side
@@ -27,10 +28,20 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
-    const settings = await getSettings();
+    const [settings, home] = await Promise.all([getSettings(), getHome().catch(() => null)]);
+    const banner = home?.banners.find((item) => (item.position ?? "hero") === "hero");
+    const siteTitle = settings.meta_title || settings.site_name;
     const fbVerification = settings.facebook_domain_verification;
     return {
-      title: settings.meta_title || settings.site_name,
+      metadataBase: new URL(SITE_URL),
+      title: { default: siteTitle, template: `%s | ${settings.site_name}` },
+      openGraph: {
+        siteName: settings.site_name,
+        type: "website",
+        title: siteTitle,
+        description: settings.meta_description ?? undefined,
+        images: banner ? [shareImage(banner.image)] : undefined,
+      },
       description: settings.meta_description ?? undefined,
       // The favicon uploaded in Admin -> Settings -> Branding.
       icons: settings.site_favicon

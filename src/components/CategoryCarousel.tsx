@@ -16,26 +16,26 @@ export function CategoryCarousel({ categories }: { categories: Category[] }) {
       <div
         ref={rowRef}
         data-reveal-stagger
-        className="hide-scrollbar flex snap-x snap-mandatory gap-6 overflow-x-auto scroll-smooth pb-2 pt-1 [&>*]:snap-start"
+        className="hide-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto sm:gap-6 scroll-smooth pb-2 pt-1 [&>*]:snap-start"
       >
         {categories.map((category) => (
           <Link
             key={category.id}
             href={`/products?category=${category.slug}`}
-            className="group flex w-28 shrink-0 flex-col items-center gap-3 text-center sm:w-36"
+            className="group flex w-28 shrink-0 flex-col items-center gap-3 text-center sm:w-40"
           >
-            <div className="relative h-28 w-28 overflow-hidden rounded-full bg-black/5 ring-secondary/0 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-lg group-hover:ring-4 group-hover:ring-secondary/40 sm:h-36 sm:w-36 dark:bg-white/5">
+            <div className="relative aspect-4/5 w-full overflow-hidden rounded-b-xl rounded-t-full border-2 border-secondary bg-white p-1 dark:bg-white/5">
               {category.cover_image && (
                 <Image
                   src={category.cover_image}
                   alt={category.name}
                   fill
-                  sizes="144px"
-                  className="object-cover transition duration-500 group-hover:scale-110"
+                  sizes="160px"
+                  className="rounded-t-full object-cover"
                 />
               )}
             </div>
-            <p className="text-xs font-bold uppercase tracking-wide text-dark sm:text-sm">{category.name}</p>
+            <p className="text-sm font-semibold leading-snug text-dark group-hover:text-primary group-hover:underline sm:text-base">{category.name}</p>
           </Link>
         ))}
       </div>
@@ -46,7 +46,7 @@ export function CategoryCarousel({ categories }: { categories: Category[] }) {
         canNext={pager.canNext}
         onPrev={pager.prev}
         onNext={pager.next}
-        top="top-14 sm:top-[4.5rem]"
+        top="top-18 sm:top-25"
       />
 
       <CarouselDots label="Categories" page={pager.page} pageCount={pager.pageCount} onSelect={pager.goTo} />

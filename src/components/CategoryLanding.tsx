@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { SimpleProductCard } from "./SimpleProductCard";
+import { ProductCard } from "./ProductCard";
 import type { CategoryLanding, LandingIconName } from "@/lib/types";
 
 // Heroicons (outline) - same set as the admin panel's landing editor.
@@ -210,7 +210,7 @@ export function CategoryLandingTop({ landing }: { landing: CategoryLanding }) {
           </div>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {featured.products.map((product) => (
-              <SimpleProductCard key={product.id} product={product} fixedWidth={false} />
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
         </section>
